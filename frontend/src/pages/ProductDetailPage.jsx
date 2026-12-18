@@ -1,0 +1,556 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Check, Heart, MapPin, Minus, Plus, RefreshCw, Ruler, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
+import { apiRequest, formatINR } from '../lib/api';
+import { FALLBACK_PRODUCTS } from '../lib/fallbackData';
+import { useStore } from '../context/StoreContext';
+import ProductCard from '../components/ProductCard';
+import { MowsYellowCrown } from '../components/MowsMotionElements';
+import { buildWhatsAppUrl, WhatsAppIcon } from '../components/WhatsAppIcon';
+
+export default function ProductDetailPage() {
+  const { slug } = useParams();
+  const navigate = useNavigate();
+  const { addToCart, toggleWishlist, isWishlisted, settings } = useStore();
+
+  const [product, setProduct] = useState(null);
+  const [related, setRelated] = useState([]);
+  const [alsoLiked, setAlsoLiked] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [activeImage, setActiveImage] = useState(0);
+  const [galleryHovered, setGalleryHovered] = useState(false);
+  const [selectedColor, setSelectedColor] = useState('');
+  const [selectedSize, setSelectedSize] = useState('');
+  const [qty, setQty] = useState(1);
+  const [pincode, setPincode] = useState('');
+  const [pinStatus, setPinStatus] = useState(null);
+  const [activeTab, setActiveTab] = useState('details');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setActiveImage(0);
+    setPinStatus(null);
+    setActiveTab('details');
+
+    apiRequest(`/products/${slug}`)
+      .then((data) => {
+        if (!active) return;
+        setProduct(data.product);
+        setRelated(data.related || []);
+        setAlsoLiked(data.also_liked || []);
+        const firstVar = data.product?.variants?.[0];
+        if (firstVar) {
+          setSelectedColor(firstVar.color_name);
+          setSelectedSize(firstVar.size);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        const found = FALLBACK_PRODUCTS.find((p) => p.slug === slug) || FALLBACK_PRODUCTS[0];
+        setProduct(found);
+        const rel = FALLBACK_PRODUCTS.filter((p) => p.slug !== found.slug && p.category === found.category).slice(0, 4);
+        const relIds = new Set(rel.map((r) => r.id));
+        setRelated(rel);
+        setAlsoLiked(FALLBACK_PRODUCTS.filter((p) => p.id !== found.id && !relIds.has(p.id)).slice(0, 5));
+        if (found?.variants?.[0]) {
+          setSelectedColor(found.variants[0].color_name);
+          setSelectedSize(found.variants[0].size);
+        }
+      })
+      .finally(() => active && setLoading(false));
+
+    return () => {
+      active = false;
+    };
+  }, [slug]);
+
+  if (loading) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
+        <div className="h-96 rounded-3xl bg-white animate-pulse" />
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4">
+        <h1 className="font-display text-3xl font-bold">Product Not Found</h1>
+        <Link to="/shop" className="inline-block px-6 py-3 rounded-full bg-[#FEB50D] font-bold text-sm">
+          Back to Shop
+        </Link>
+      </div>
+    );
+  }
+
+  const saved = isWishlisted(product.id);
+  const variants = product.variants || [];
+  const uniqueColors = [];
+  variants.forEach((v) => {
+    if (!uniqueColors.some((c) => c.name === v.color_name)) {
+      uniqueColors.push({ name: v.color_name, hex: v.color_hex });
+    }
+  });
+  const sizesForColor = variants
+    .filter((v) => !selectedColor || v.color_name === selectedColor)
+    .map((v) => v.size);
+  const availableSizes = sizesForColor.length ? sizesForColor : product.sizes || [];
+
+  const activeVariant =
+    variants.find((v) => v.color_name === selectedColor && v.size === selectedSize) ||
+    variants.find((v) => v.color_name === selectedColor) ||
+    variants[0];
+
+  const effectivePrice = activeVariant?.price_override ?? product.price;
+  const discountPct =
+    product.compare_at_price && product.compare_at_price > effectivePrice
+      ? Math.round(((product.compare_at_price - effectivePrice) / product.compare_at_price) * 100)
+      : 0;
+  const inStock = activeVariant ? activeVariant.stock_qty > 0 : product.total_stock > 0;
+  const images = product.images?.length
+    ? product.images
+    : [{ image_url: product.primary_image || '/assets/products/mini-rebels-tee.jpg', alt_text: product.name }];
+
+  useEffect(() => {
+    if (!galleryHovered || images.length <= 1) return undefined;
+    let repeatTimer = null;
+    const firstTimer = setTimeout(() => {
+      setActiveImage((prev) => (prev + 1) % images.length);
+      repeatTimer = setInterval(() => {
+        setActiveImage((prev) => (prev + 1) % images.length);
+      }, 1500);
+    }, 400);
+    return () => {
+      clearTimeout(firstTimer);
+      if (repeatTimer) clearInterval(repeatTimer);
+    };
+  }, [galleryHovered, images.length]);
+
+  const handleAdd = (buyNow = false) => {
+    if (!activeVariant) return;
+    addToCart(
+      {
+        product_id: product.id,
+        variant_id: activeVariant.id,
+        slug: product.slug,
+        name: product.name,
+        sku: activeVariant.sku,
+        color_name: activeVariant.color_name,
+        size: activeVariant.size,
+        price: effectivePrice,
+        compare_at_price: product.compare_at_price || null,
+        image: images[0]?.image_url,
+        max_stock: activeVariant.stock_qty,
+        quantity: qty,
+      },
+      !buyNow
+    );
+    if (buyNow) navigate('/checkout');
+  };
+
+  const handlePincodeCheck = (e) => {
+    e.preventDefault();
+    const clean = pincode.replace(/\D/g, '');
+    if (clean.length !== 6) {
+      setPinStatus({ ok: false, text: 'Enter a valid 6-digit Indian PIN code.' });
+      return;
+    }
+    setPinStatus({
+      ok: true,
+      text: `Delivery available to ${clean} · Estimated dispatch in 24–48 hrs (3–5 business days delivery).`,
+    });
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      {/* Breadcrumb */}
+      <nav className="text-xs text-[#09226C]/65 mb-6 flex flex-wrap items-center gap-2 font-nav">
+        <Link to="/" className="hover:text-[#09226C]">Home</Link>
+        <span>/</span>
+        <Link to="/shop" className="hover:text-[#09226C]">Shop</Link>
+        {product.collection_slug && (
+          <>
+            <span>/</span>
+            <Link to={`/collections/${product.collection_slug}`} className="hover:text-[#09226C]">
+              {product.collection_name}
+            </Link>
+          </>
+        )}
+        <span>/</span>
+        <span className="text-[#09226C] font-semibold">{product.name}</span>
+      </nav>
+
+      <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 bg-white rounded-3xl border border-[#09226C]/10 p-5 sm:p-8 shadow-xs">
+        {/* Left: Vertical Thumbnails + Main Gallery (Sample #1 Bottom-Left Layout) */}
+        <div className="lg:col-span-6 flex flex-col-reverse sm:flex-row gap-4">
+          {images.length > 1 && (
+            <div className="flex sm:flex-col gap-3 overflow-x-auto sm:overflow-visible pb-1 shrink-0">
+              {images.map((img, i) => (
+                <button
+                  key={`${img.image_url}-${i}`}
+                  type="button"
+                  onClick={() => setActiveImage(i)}
+                  className={`w-18 h-18 sm:w-20 sm:h-20 rounded-2xl bg-[#FFF9EB] p-1 border-2 shrink-0 cursor-pointer overflow-hidden ${
+                    activeImage === i ? 'border-[#FEB50D] ring-2 ring-[#FEB50D]/40' : 'border-[#09226C]/10'
+                  }`}
+                >
+                  <img src={img.image_url} alt={img.alt_text || ''} className="w-full h-full object-cover object-top rounded-xl" />
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div
+            onMouseEnter={() => setGalleryHovered(true)}
+            onMouseLeave={() => setGalleryHovered(false)}
+            className="flex-1 aspect-square rounded-3xl bg-[#FFF9EB] border border-[#09226C]/10 flex items-center justify-center p-3 overflow-hidden relative group"
+          >
+            <MowsYellowCrown className="w-9 h-8 absolute top-3 right-4 z-10" />
+            <div className="relative w-full h-full rounded-2xl overflow-hidden">
+              {images.map((img, idx) => (
+                <img
+                  key={`${img.image_url}-${idx}`}
+                  src={img.image_url || '/assets/products/mini-rebels-tee.jpg'}
+                  alt={img.alt_text || product.name}
+                  className={`absolute inset-0 w-full h-full object-cover object-top rounded-2xl transition-all duration-700 ease-out ${
+                    idx === activeImage
+                      ? `opacity-100 z-[1] ${galleryHovered ? 'scale-[1.06]' : 'scale-100'}`
+                      : 'opacity-0 z-0 scale-100 pointer-events-none'
+                  }`}
+                  onError={(e) => {
+                    e.currentTarget.src = '/assets/products/mini-rebels-tee.jpg';
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Info & Variant Picker */}
+        <div className="lg:col-span-6 space-y-5">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#09226C]/60">
+              <span>{product.collection_name || product.category}</span>
+              <span>•</span>
+              <span>SKU: {activeVariant?.sku || product.sku}</span>
+            </div>
+            <h1 className="font-display text-3xl sm:text-4xl text-[#09226C] mt-1 leading-tight">
+              {product.name}
+            </h1>
+            <div className="flex flex-wrap items-center gap-3 mt-3">
+              <span className="text-2xl sm:text-3xl font-extrabold text-[#09226C]">
+                {formatINR(effectivePrice)}
+              </span>
+              {product.compare_at_price && product.compare_at_price > effectivePrice && (
+                <span className="text-base text-[#09226C]/45 line-through">
+                  {formatINR(product.compare_at_price)}
+                </span>
+              )}
+              {discountPct > 0 && (
+                <span className="px-2.5 py-0.5 rounded-full bg-[#FEB50D] text-[#09226C] text-xs font-extrabold">
+                  {discountPct}% OFF
+                </span>
+              )}
+              <span className="text-xs text-[#09226C]/65">Inclusive of all taxes</span>
+            </div>
+          </div>
+
+          <p className="text-sm text-[#09226C]/80 leading-relaxed">{product.description}</p>
+
+          {/* Colour Selector */}
+          {uniqueColors.length > 0 && (
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#09226C] mb-2">
+                Colour: <span className="font-medium">{selectedColor}</span>
+              </p>
+              <div className="flex flex-wrap gap-2.5">
+                {uniqueColors.map((c) => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    onClick={() => {
+                      setSelectedColor(c.name);
+                      const firstForColor = variants.find((v) => v.color_name === c.name);
+                      if (firstForColor) setSelectedSize(firstForColor.size);
+                    }}
+                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                      selectedColor === c.name
+                        ? 'border-[#09226C] bg-[#FFF4D6]'
+                        : 'border-[#09226C]/20 bg-white hover:border-[#09226C]'
+                    }`}
+                  >
+                    <span className="w-4 h-4 rounded-full border border-black/20" style={{ backgroundColor: c.hex }} />
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Size Selector + Size Guide Link */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#09226C]">
+                Size (Age): <span className="font-medium">{selectedSize}</span>
+              </p>
+              <Link
+                to="/size-guide"
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#09226C] underline decoration-[#FEB50D] decoration-2 underline-offset-4"
+              >
+                <Ruler className="w-3.5 h-3.5" /> Size Guide
+              </Link>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {availableSizes.map((sz) => {
+                const match = variants.find((v) => v.color_name === selectedColor && v.size === sz);
+                const disabled = match && match.stock_qty <= 0;
+                return (
+                  <button
+                    key={sz}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => setSelectedSize(sz)}
+                    className={`px-4 py-2 rounded-full text-xs font-bold border transition cursor-pointer ${
+                      selectedSize === sz
+                        ? 'bg-[#09226C] text-white border-[#09226C]'
+                        : disabled
+                        ? 'bg-gray-100 text-gray-400 border-gray-200 line-through cursor-not-allowed'
+                        : 'bg-white text-[#09226C] border-[#09226C]/25 hover:border-[#09226C]'
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                );
+              })}
+            </div>
+            {activeVariant && (
+              <p className="text-xs mt-2 text-[#09226C]/70">
+                {inStock ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                    <Check className="w-3.5 h-3.5" /> In stock ({activeVariant.stock_qty} available)
+                  </span>
+                ) : (
+                  <span className="text-red-600 font-medium">Currently out of stock</span>
+                )}
+              </p>
+            )}
+          </div>
+
+          {/* Quantity + Add to Cart + Wishlist + Buy Now */}
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <div className="inline-flex items-center border-2 border-[#09226C]/20 rounded-full bg-[#FFF9EB] px-1">
+              <button
+                type="button"
+                onClick={() => setQty((q) => Math.max(1, q - 1))}
+                className="p-2.5 text-[#09226C]"
+                aria-label="Decrease quantity"
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+              <span className="px-3 text-sm font-bold">{qty}</span>
+              <button
+                type="button"
+                onClick={() => setQty((q) => Math.min(activeVariant?.stock_qty || 10, q + 1))}
+                className="p-2.5 text-[#09226C]"
+                aria-label="Increase quantity"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={!inStock}
+              onClick={() => handleAdd(false)}
+              className="flex-1 min-w-[150px] inline-flex items-center justify-center gap-2 py-3.5 px-5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-sm hover:brightness-95 transition disabled:opacity-50 cursor-pointer mows-btn-bounce"
+            >
+              <ShoppingBag className="w-4 h-4" /> Add to Cart
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleWishlist(product)}
+              aria-label="Toggle wishlist"
+              className={`p-3.5 rounded-full border-2 transition cursor-pointer ${
+                saved
+                  ? 'bg-[#FFF4D6] border-[#FEB50D] text-[#09226C]'
+                  : 'bg-white border-[#09226C]/20 text-[#09226C] hover:border-[#09226C]'
+              }`}
+            >
+              <Heart className={`w-4 h-4 ${saved ? 'fill-[#FEB50D] text-[#09226C]' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              disabled={!inStock}
+              onClick={() => handleAdd(true)}
+              className="py-3.5 px-6 rounded-full bg-[#09226C] text-white font-bold text-sm hover:bg-[#09226C]/90 transition disabled:opacity-50 cursor-pointer mows-btn-bounce"
+            >
+              Buy Now →
+            </button>
+          </div>
+
+          <a
+            href={buildWhatsAppUrl(
+              settings,
+              `Hi MOWS! I'd like to enquire about ${product.name} (SKU: ${activeVariant?.sku || product.sku}, Colour: ${selectedColor || 'Default'}, Size: ${selectedSize || 'Any'}, Price: ₹${effectivePrice}).`
+            )}
+            target="_blank"
+            rel="noreferrer"
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-full bg-[#25D366]/12 border border-[#25D366]/45 text-[#0f6b33] font-bold text-xs sm:text-sm hover:bg-[#25D366] hover:text-white transition"
+          >
+            <WhatsAppIcon className="w-4 h-4 shrink-0" />
+            <span>Enquire About This Product on WhatsApp</span>
+          </a>
+
+          {/* Delivery PIN Code Checker (BRD Section 7) */}
+          <form onSubmit={handlePincodeCheck} className="bg-[#FFF9EB] rounded-2xl p-3.5 border border-[#09226C]/10 space-y-2">
+            <label className="text-xs font-bold text-[#09226C] flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-[#FEB50D]" /> Check Delivery Availability
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                maxLength={6}
+                value={pincode}
+                onChange={(e) => setPincode(e.target.value)}
+                placeholder="Enter 6-digit PIN code (e.g. 600001)"
+                className="flex-1 min-w-0 rounded-xl border border-[#09226C]/20 bg-white px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-[#09226C] text-white text-xs font-bold cursor-pointer hover:bg-[#FEB50D] hover:text-[#09226C] transition-colors"
+              >
+                Check
+              </button>
+            </div>
+            {pinStatus && (
+              <p className={`text-[11px] font-medium ${pinStatus.ok ? 'text-emerald-700' : 'text-red-600'}`}>
+                {pinStatus.text}
+              </p>
+            )}
+          </form>
+
+          {/* 3-Column Trust Row (Sample #1) */}
+          <div className="grid grid-cols-3 gap-2.5 pt-1 text-center text-[11px]">
+            <div className="p-2.5 rounded-2xl bg-[#FFF9EB]/70 border border-[#09226C]/10 flex flex-col items-center gap-1">
+              <Truck className="w-4 h-4 text-[#09226C]" />
+              <span className="font-bold text-[#09226C]">Free Delivery</span>
+              <span className="text-[#09226C]/65">above ₹999</span>
+            </div>
+            <div className="p-2.5 rounded-2xl bg-[#FFF9EB]/70 border border-[#09226C]/10 flex flex-col items-center gap-1">
+              <RefreshCw className="w-4 h-4 text-[#09226C]" />
+              <span className="font-bold text-[#09226C]">Easy Returns</span>
+              <span className="text-[#09226C]/65">within 7 days</span>
+            </div>
+            <div className="p-2.5 rounded-2xl bg-[#FFF9EB]/70 border border-[#09226C]/10 flex flex-col items-center gap-1">
+              <ShieldCheck className="w-4 h-4 text-[#09226C]" />
+              <span className="font-bold text-[#09226C]">Secure Payments</span>
+              <span className="text-[#09226C]/65">UPI &amp; Cards</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Tabs: Product Details | Size Guide | Shipping & Returns (Sample #1) */}
+      <section className="mt-8 bg-white rounded-3xl border border-[#09226C]/10 p-6 sm:p-8 shadow-xs">
+        <div className="flex flex-wrap gap-2 border-b border-[#09226C]/10 pb-3 mb-5">
+          {[
+            ['details', 'Product Details'],
+            ['size', 'Size Guide'],
+            ['shipping', 'Shipping & Returns'],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setActiveTab(key)}
+              className={`px-4 py-2 rounded-full text-xs font-bold font-nav transition cursor-pointer ${
+                activeTab === key
+                  ? 'bg-[#09226C] text-white'
+                  : 'bg-[#FFF9EB] text-[#09226C] hover:bg-[#FFF4D6]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {activeTab === 'details' && (
+          <div className="grid sm:grid-cols-2 gap-4 text-xs sm:text-sm">
+            <div className="space-y-2">
+              <p><strong className="text-[#09226C]">Fabric Composition:</strong> {product.fabric_composition}</p>
+              {product.gsm && <p><strong className="text-[#09226C]">Fabric GSM:</strong> {product.gsm}</p>}
+              {product.fit_type && <p><strong className="text-[#09226C]">Fit Type:</strong> {product.fit_type}</p>}
+            </div>
+            <div className="space-y-2">
+              {product.neck_style && <p><strong className="text-[#09226C]">Neck / Waist:</strong> {product.neck_style}</p>}
+              {product.print_technique && <p><strong className="text-[#09226C]">Print / Finish:</strong> {product.print_technique}</p>}
+              <p><strong className="text-[#09226C]">Age Group:</strong> {product.age_range}</p>
+              {product.care_instructions && <p><strong className="text-[#09226C]">Care:</strong> {product.care_instructions}</p>}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'size' && (
+          <div className="space-y-3 text-xs sm:text-sm text-[#09226C]/80">
+            <p>
+              Sizes follow relaxed Korean streetwear proportions for ages 4–15 years. Check full garment chest, length, and waist measurements before ordering.
+            </p>
+            <Link to="/size-guide" className="inline-block px-5 py-2 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs">
+              Open Full Size Guide →
+            </Link>
+          </div>
+        )}
+
+        {activeTab === 'shipping' && (
+          <div className="space-y-2 text-xs sm:text-sm text-[#09226C]/80">
+            <p>Orders dispatch within 24–48 hours across India. Free shipping above ₹999.</p>
+            <p>
+              Easy 7-day exchanges &amp; returns for unused items with original tags. Read{' '}
+              <Link to="/policies/shipping" className="underline font-bold">Shipping Policy</Link> &amp;{' '}
+              <Link to="/policies/returns" className="underline font-bold">Returns Policy</Link>.
+            </p>
+          </div>
+        )}
+      </section>
+
+      {/* Customers Who Purchased This Also Liked */}
+      {alsoLiked.length > 0 && (
+        <section className="mt-12">
+          <div className="flex items-end justify-between gap-4 mb-5">
+            <div>
+              <h2 className="font-display text-3xl text-[#09226C] inline-flex items-center gap-2">
+                <MowsYellowCrown className="w-7 h-6 -mt-1" />
+                <span>CUSTOMERS WHO PURCHASED THIS ALSO LIKED</span>
+              </h2>
+              <p className="text-xs sm:text-sm text-[#09226C]/70">
+                Suggested MOWS outfits &amp; recently bought styles parents pair with this piece.
+              </p>
+            </div>
+            <Link to="/shop" className="font-nav text-xs font-bold text-[#09226C] hover:text-[#FEB50D] shrink-0">
+              View All →
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+            {alsoLiked.map((item) => (
+              <ProductCard key={`also-${item.id}`} product={item} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Complete the Look / Related Products */}
+      {related.length > 0 && (
+        <section className="mt-12">
+          <h2 className="font-display text-3xl text-[#09226C] mb-6">MORE IN THIS VIBE</h2>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-5">
+            {related.map((item) => (
+              <ProductCard key={item.id} product={item} />
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

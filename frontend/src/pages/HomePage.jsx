@@ -1,0 +1,879 @@
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, ChevronLeft, ChevronRight, Feather, Gem, ShieldCheck, Smile, Sparkles } from 'lucide-react';
+import { useStore } from '../context/StoreContext';
+import ProductCard from '../components/ProductCard';
+import MowsLogo from '../components/MowsLogo';
+import HoverImageCarousel from '../components/HoverImageCarousel';
+import {
+  DEFAULT_CUSTOMER_GALLERY,
+  DEFAULT_SHOP_THE_LOOK,
+  extractActiveBannerUrls,
+  FALLBACK_PRODUCTS,
+  parseJsonList,
+  resolveHomepageSectionOrder,
+  resolveOptionalLink,
+} from '../lib/fallbackData';
+import {
+  HeroMotionGraphics,
+  MowsBrushStroke,
+  MowsThreeSparks,
+  MowsYellowCrown,
+} from '../components/MowsMotionElements';
+
+const DOODLE_ICONS = ['crown', 'sun', 'star', 'crown', 'mountain'];
+
+function SmartLink({ to = '/shop', children, className = '', style = {} }) {
+  const target = to || '/shop';
+  if (/^https?:\/\//i.test(target)) {
+    return (
+      <a href={target} target="_blank" rel="noreferrer" className={className} style={style}>
+        {children}
+      </a>
+    );
+  }
+  return (
+    <Link to={target} className={className} style={style}>
+      {children}
+    </Link>
+  );
+}
+
+export default function HomePage() {
+  const { settings, collections, categories, newArrivals, featuredStyles, recentlyPurchased, hasRecentOrders } = useStore();
+  const displayArrivals = newArrivals.slice(0, 4);
+  const displayRecent = (recentlyPurchased?.length ? recentlyPurchased : featuredStyles?.length ? featuredStyles : newArrivals).slice(0, 5);
+  const shopTheLookItems = parseJsonList(settings.shop_the_look_json, DEFAULT_SHOP_THE_LOOK);
+  const galleryItems = parseJsonList(settings.customer_gallery_json, DEFAULT_CUSTOMER_GALLERY);
+
+  const slides = useMemo(() => {
+    const fallbackSlide = {
+      id: 'default-hero',
+      enabled: true,
+      mode:
+        settings.hero_mode ||
+        ((settings.hero_image || '').startsWith('/uploads/') ? 'full_banner' : 'split'),
+      image: settings.hero_image || '/assets/hero-mows-banner.jpg',
+      bg_color: settings.hero_bg_color || '#FDF7EB',
+      bg_image: settings.hero_bg_image || '',
+      show_logo: settings.hero_show_logo !== '0',
+      headline_top: settings.hero_headline_top || 'Little styles.',
+      headline_accent: settings.hero_headline_accent || 'Big personalities.',
+      subtext: settings.hero_subtext || 'Discover modern everyday fashion for little explorers.',
+      primary_btn_text: settings.hero_btn_text || 'Shop New Arrivals',
+      primary_btn_link: settings.hero_btn_link || '/new-arrivals',
+      primary_btn_bg: settings.hero_btn_bg || '#09226C',
+      primary_btn_text_color: settings.hero_btn_text_color || '#FFFFFF',
+      secondary_btn_text: settings.hero_secondary_btn_text || '',
+      secondary_btn_link: settings.hero_secondary_btn_link || '/collections',
+    };
+
+    if (settings.hero_banners_json) {
+      try {
+        const parsed = JSON.parse(settings.hero_banners_json);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((s) => s && s.enabled !== false && s.image).slice(0, 5);
+        }
+      } catch {
+        // Ignore malformed JSON and use fallback slide
+      }
+    }
+    return settings.hero_image ? [fallbackSlide] : [];
+  }, [settings]);
+
+  const midSlides = useMemo(() => {
+    if (settings.show_mid_banner === '0') return [];
+    if (settings.mid_banners_json) {
+      try {
+        const parsed = JSON.parse(settings.mid_banners_json);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((s) => s && s.enabled !== false && s.image).slice(0, 3);
+        }
+      } catch {}
+    }
+    return [];
+  }, [settings.show_mid_banner, settings.mid_banners_json]);
+
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [heroHovered, setHeroHovered] = useState(false);
+  const [midSlideIdx, setMidSlideIdx] = useState(0);
+  const [midHovered, setMidHovered] = useState(false);
+  const [hoveredKey, setHoveredKey] = useState(null);
+
+  useEffect(() => {
+    if (slideIdx >= slides.length) setSlideIdx(0);
+  }, [slides.length, slideIdx]);
+
+  useEffect(() => {
+    if (midSlideIdx >= midSlides.length) setMidSlideIdx(0);
+  }, [midSlides.length, midSlideIdx]);
+
+  useEffect(() => {
+    if (slides.length <= 1) return undefined;
+    if (heroHovered) {
+      let repeatTimer = null;
+      const firstTimer = setTimeout(() => {
+        setSlideIdx((prev) => (prev + 1) % slides.length);
+        repeatTimer = setInterval(() => {
+          setSlideIdx((prev) => (prev + 1) % slides.length);
+        }, 1800);
+      }, 450);
+      return () => {
+        clearTimeout(firstTimer);
+        if (repeatTimer) clearInterval(repeatTimer);
+      };
+    }
+    const timer = setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % slides.length);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [slides.length, heroHovered]);
+
+  useEffect(() => {
+    if (midSlides.length <= 1) return undefined;
+    if (midHovered) {
+      let repeatTimer = null;
+      const firstTimer = setTimeout(() => {
+        setMidSlideIdx((prev) => (prev + 1) % midSlides.length);
+        repeatTimer = setInterval(() => {
+          setMidSlideIdx((prev) => (prev + 1) % midSlides.length);
+        }, 1800);
+      }, 450);
+      return () => {
+        clearTimeout(firstTimer);
+        if (repeatTimer) clearInterval(repeatTimer);
+      };
+    }
+    const timer = setInterval(() => {
+      setMidSlideIdx((prev) => (prev + 1) % midSlides.length);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [midSlides.length, midHovered]);
+
+  const activeMidSlide = midSlides[midSlideIdx] || midSlides[0];
+
+  const activeSlide = slides[slideIdx] || slides[0];
+  const isFullBanner = activeSlide
+    ? activeSlide.mode === 'full_banner' ||
+      (!activeSlide.mode && (activeSlide.image || '').startsWith('/uploads/'))
+    : false;
+  const heroBgColor = activeSlide?.bg_color || '#FDF7EB';
+  const heroImage = activeSlide?.image || '/assets/hero-mows-banner.jpg';
+
+  return (
+    <div className="relative z-10 bg-transparent">
+      {/* Section 3: Dynamic Hero / Campaign Banner Carousel (Only visible when slides exist & are Active) */}
+      {activeSlide && (
+      <section
+        onMouseEnter={() => setHeroHovered(true)}
+        onMouseLeave={() => setHeroHovered(false)}
+        className="relative overflow-hidden border-b border-[#09226C]/10 transition-colors duration-300"
+        style={{
+          backgroundColor: heroBgColor,
+          ...(activeSlide.bg_image
+            ? {
+                backgroundImage: `url(${activeSlide.bg_image})`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }
+            : {}),
+        }}
+      >
+        {isFullBanner ? (
+          <div className="max-w-[1440px] mx-auto group relative overflow-hidden flex items-center justify-center">
+            <HeroMotionGraphics isFullBanner />
+            {activeSlide.primary_btn_link ? (
+              <SmartLink to={activeSlide.primary_btn_link} className="block w-full relative z-10">
+                <img
+                  src={heroImage}
+                  alt={activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
+                  className={
+                    activeSlide.fit_mode === 'cover'
+                      ? `w-full h-[230px] sm:h-[380px] lg:h-[500px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
+                      : `w-full h-auto max-h-[380px] sm:max-h-[540px] lg:max-h-[640px] object-contain mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
+                  }
+                  onError={(e) => {
+                    e.currentTarget.src = '/assets/hero-mows-banner.jpg';
+                  }}
+                />
+              </SmartLink>
+            ) : (
+              <img
+                src={heroImage}
+                alt={activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
+                className={
+                  activeSlide.fit_mode === 'cover'
+                    ? `relative z-10 w-full h-[230px] sm:h-[380px] lg:h-[500px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
+                    : `relative z-10 w-full h-auto max-h-[380px] sm:max-h-[540px] lg:max-h-[640px] object-contain mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
+                }
+                onError={(e) => {
+                  e.currentTarget.src = '/assets/hero-mows-banner.jpg';
+                }}
+              />
+            )}
+
+            {activeSlide.show_overlay_btn && activeSlide.primary_btn_text && activeSlide.primary_btn_link && (
+              <div
+                className={`absolute z-10 pointer-events-none flex ${
+                  activeSlide.overlay_btn_position === 'center'
+                    ? 'inset-0 items-center justify-center'
+                    : activeSlide.overlay_btn_position === 'bottom-left'
+                    ? 'bottom-5 left-6 sm:bottom-10 sm:left-12'
+                    : activeSlide.overlay_btn_position === 'bottom-right'
+                    ? 'bottom-5 right-6 sm:bottom-10 sm:right-12'
+                    : 'bottom-6 sm:bottom-11 left-1/2 -translate-x-1/2'
+                }`}
+              >
+                <SmartLink
+                  to={activeSlide.primary_btn_link || '/shop'}
+                  style={{
+                    backgroundColor: activeSlide.primary_btn_bg || '#09226C',
+                    color: activeSlide.primary_btn_text_color || '#FFFFFF',
+                  }}
+                  className="pointer-events-auto inline-flex items-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce"
+                >
+                  <span>{activeSlide.primary_btn_text}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </SmartLink>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="max-w-[1440px] mx-auto relative lg:min-h-[430px] xl:min-h-[470px] flex flex-col lg:flex-row items-center">
+            <HeroMotionGraphics />
+            {/* Desktop Background / Right-side Kids Artwork */}
+            <div className="hidden lg:block absolute inset-0 pointer-events-none">
+              <img
+                src={heroImage}
+                alt="MOWS Kids Clothing Collection"
+                className="w-full h-full object-cover object-right"
+                onError={(e) => {
+                  e.currentTarget.src = '/assets/hero-mows-banner.jpg';
+                }}
+              />
+              {heroImage !== '/assets/hero-mows-banner.jpg' && (
+                <div
+                  className="absolute inset-y-0 left-0 w-1/2"
+                  style={{
+                    background: `linear-gradient(90deg, ${heroBgColor} 45%, transparent 100%)`,
+                  }}
+                />
+              )}
+            </div>
+
+            {/* Left Dynamic Content Column */}
+            <div className="relative z-10 w-full lg:w-[40%] xl:w-[37%] px-5 sm:px-10 lg:pl-12 xl:pl-16 py-8 sm:py-10 flex flex-col items-center text-center">
+              {activeSlide.show_logo !== false && (
+                <div className="mb-2 animate-mows-fade-up">
+                  <MowsLogo
+                    variant="dark"
+                    logoUrl={settings.logo_url}
+                    animated
+                    className="h-20 sm:h-24 xl:h-28"
+                  />
+                </div>
+              )}
+
+              <h1 className="font-display text-[36px] sm:text-[56px] xl:text-[64px] leading-[0.96] text-[#09226C] animate-mows-fade-up">
+                <span className="block">{activeSlide.headline_top || 'Little styles.'}</span>
+                <span className="text-[#FEB50D] relative inline-block mt-1">
+                  <span>{activeSlide.headline_accent || 'Big personalities.'}</span>
+                  <MowsBrushStroke className="w-full h-4 -mt-1" showSecondary />
+                </span>
+              </h1>
+
+              {activeSlide.subtext && (
+                <p className="mt-3 text-sm sm:text-base font-medium text-[#09226C]/90 max-w-xs leading-snug animate-mows-fade-up animate-delay-100">
+                  {activeSlide.subtext}
+                </p>
+              )}
+
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3 animate-mows-fade-up animate-delay-200">
+                {activeSlide.primary_btn_text && (
+                  <SmartLink
+                    to={activeSlide.primary_btn_link || '/new-arrivals'}
+                    style={{
+                      backgroundColor: activeSlide.primary_btn_bg || '#09226C',
+                      color: activeSlide.primary_btn_text_color || '#FFFFFF',
+                    }}
+                    className="inline-flex items-center gap-2.5 px-7 py-3 rounded-full font-bold text-sm shadow-md hover:brightness-110 mows-btn-bounce"
+                  >
+                    <span>{activeSlide.primary_btn_text}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </SmartLink>
+                )}
+
+                {activeSlide.secondary_btn_text && (
+                  <SmartLink
+                    to={activeSlide.secondary_btn_link || '/collections'}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white border-2 border-[#09226C] text-[#09226C] font-bold text-sm hover:bg-[#09226C] hover:text-white mows-btn-bounce"
+                  >
+                    <span>{activeSlide.secondary_btn_text}</span>
+                  </SmartLink>
+                )}
+              </div>
+            </div>
+
+            {/* Mobile/Tablet Hero Photo View */}
+            <div className="lg:hidden w-full h-64 sm:h-80 overflow-hidden relative">
+              <img
+                src={heroImage}
+                alt="MOWS Kids Clothing Collection"
+                className="w-full h-full object-cover object-[78%_center]"
+                onError={(e) => {
+                  e.currentTarget.src = '/assets/hero-mows-banner.jpg';
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Carousel Controls (Only shown when 2+ slides are active) */}
+        {slides.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={() => setSlideIdx((prev) => (prev - 1 + slides.length) % slides.length)}
+              aria-label="Previous banner"
+              className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center transition cursor-pointer"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSlideIdx((prev) => (prev + 1) % slides.length)}
+              aria-label="Next banner"
+              className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center transition cursor-pointer"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-white/80 backdrop-blur-xs px-3 py-1 rounded-full shadow-xs">
+              {slides.map((s, idx) => (
+                <button
+                  key={s.id || idx}
+                  type="button"
+                  onClick={() => setSlideIdx(idx)}
+                  aria-label={`Show banner ${idx + 1}`}
+                  className={`h-2.5 rounded-full transition-all cursor-pointer ${
+                    idx === slideIdx ? 'w-7 bg-[#09226C]' : 'w-2.5 bg-[#09226C]/30 hover:bg-[#FEB50D]'
+                  }`}
+                />
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+      )}
+
+      {/* Admin-Controlled Reorderable Homepage Sections (Hero trust strip merged into bottom Quality Standard bar) */}
+      <div className="pt-4 sm:pt-6">
+      {(() => {
+        const orderedKeys = resolveHomepageSectionOrder(settings.homepage_section_order);
+        const sections = {
+          find_your_vibe: () => (
+            <section id="shop-by-style" className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-4">
+              <div className="text-center max-w-xl mx-auto mb-8">
+                <div className="inline-flex items-center gap-2.5">
+                  <MowsThreeSparks className="w-7 h-7 sm:w-8 sm:h-8 -mt-2" />
+                  <h2 className="font-display text-3xl sm:text-4xl lg:text-[42px] text-[#09226C] relative inline-block">
+                    FIND YOUR VIBE
+                    <MowsBrushStroke className="w-full h-3 -mt-1 opacity-85" />
+                  </h2>
+                  <MowsYellowCrown className="w-8 h-7 sm:w-9 sm:h-8 -mt-2" />
+                </div>
+                <p className="text-sm sm:text-base text-[#09226C]/75 mt-2">
+                  Every little personality has its own style.
+                </p>
+              </div>
+
+              <div className="flex lg:grid lg:grid-cols-5 gap-4 overflow-x-auto pb-3 lg:pb-0 snap-x">
+                {collections.slice(0, 5).map((col, idx) => {
+                  const styleProductImages = Array.isArray(col.preview_images)
+                    ? col.preview_images
+                    : FALLBACK_PRODUCTS.filter((p) => p.collection_slug === col.slug && p.total_stock !== 0).map(
+                        (p) => p.primary_image
+                      );
+                  return (
+                  <Link
+                    key={col.slug}
+                    to={`/collections/${col.slug}`}
+                    onMouseEnter={() => setHoveredKey(`col-${col.slug}`)}
+                    onMouseLeave={() => setHoveredKey(null)}
+                    className="group min-w-[215px] sm:min-w-[230px] lg:min-w-0 snap-start rounded-3xl p-3.5 border border-[#09226C]/10 mows-card-hover flex flex-col items-center text-center relative overflow-hidden shadow-2xs"
+                    style={{ backgroundColor: col.bg_color || '#FFF4D6' }}
+                  >
+                    <span className="absolute top-3 right-3 text-[#09226C]/70 text-sm font-bold animate-mows-twinkle z-10">
+                      {DOODLE_ICONS[idx % DOODLE_ICONS.length] === 'crown' ? '♛' : DOODLE_ICONS[idx % DOODLE_ICONS.length] === 'sun' ? '☼' : '★'}
+                    </span>
+
+                    <div className="w-full aspect-square rounded-2xl bg-white/75 overflow-hidden mb-3">
+                      <HoverImageCarousel
+                        images={[col.image_url, ...styleProductImages]}
+                        fallbackSrc="/assets/collections/mini-rebels.jpg"
+                        alt={col.name}
+                        hovered={hoveredKey === `col-${col.slug}`}
+                        className="w-full h-full object-cover object-top"
+                      />
+                    </div>
+
+                    <div className="bg-white px-4 py-1 rounded-2xl shadow-2xs border border-[#09226C]/10 -mt-6 relative z-10 transition-transform duration-300 group-hover:-translate-y-1">
+                      <h3 className="font-display text-lg sm:text-xl text-[#09226C] leading-tight">
+                        {col.name}
+                      </h3>
+                    </div>
+                    <p className="text-xs font-semibold text-[#09226C]/75 mt-2">{col.tagline}</p>
+                  </Link>
+                  );
+                })}
+              </div>
+            </section>
+          ),
+
+          just_landed: () => (
+            <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-8">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7">
+                <div>
+                  <h2 className="font-display text-3xl sm:text-4xl lg:text-[42px] text-[#09226C] inline-flex items-center gap-2">
+                    <MowsThreeSparks className="w-6 h-6 -mt-2" />
+                    <span>JUST LANDED</span>
+                    <MowsYellowCrown className="w-8 h-7 -mt-2" />
+                  </h2>
+                  <p className="text-sm text-[#09226C]/75 mt-0.5">Fresh looks for every adventure.</p>
+                </div>
+                <SmartLink
+                  to={settings.arrivals_btn_link || '/new-arrivals'}
+                  className="inline-flex items-center gap-2 self-start sm:self-auto px-5 py-2.5 rounded-full bg-[#09226C] text-white text-xs font-bold tracking-wide hover:bg-[#09226C]/90 mows-btn-bounce"
+                >
+                  {settings.arrivals_btn_text || 'VIEW ALL NEW ARRIVALS'}
+                  <ArrowRight className="w-3.5 h-3.5 text-[#FEB50D]" />
+                </SmartLink>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                <div className="lg:col-span-9 grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {displayArrivals.map((product) => (
+                    <ProductCard key={product.id} product={product} />
+                  ))}
+                </div>
+
+                <SmartLink
+                  to={settings.promo_banner_link || '/shop'}
+                  className="group lg:col-span-3 rounded-3xl bg-gradient-to-br from-[#FEB50D] via-[#FFC947] to-[#FFF4D6] p-6 border border-[#09226C]/10 shadow-sm mows-card-hover flex flex-col justify-between relative overflow-hidden min-h-[280px]"
+                >
+                  <svg
+                    className="absolute bottom-0 right-0 w-full h-24 pointer-events-none opacity-90 z-10 animate-mows-swoosh"
+                    viewBox="0 0 280 90"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path d="M0 64 C90 42, 190 78, 280 34 L280 90 L0 90 Z" fill="#09226C" />
+                  </svg>
+                  <MowsYellowCrown className="w-9 h-8 absolute top-4 right-4 z-10" />
+
+                  <div className="relative z-10">
+                    <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-[#09226C]/75 mb-1">
+                      MOWS Everyday Edit
+                    </span>
+                    <h3 className="font-display text-4xl text-[#09226C] leading-none">
+                      {(settings.promo_banner_title || 'Style. Comfort. Play.')
+                        .split('.')
+                        .filter(Boolean)
+                        .map((word) => (
+                          <span key={word} className="block">
+                            {word.trim()}.
+                          </span>
+                        ))}
+                    </h3>
+                  </div>
+                  <div className="w-40 h-44 self-end rounded-2xl overflow-hidden mt-3 relative z-10 border-2 border-white shadow-sm bg-white">
+                    <img
+                      src={settings.promo_banner_image || '/assets/promo-style.jpg'}
+                      alt="Style Comfort Play"
+                      className="w-full h-full object-cover object-top group-hover:scale-110 transition-transform duration-300"
+                      onError={(e) => {
+                        e.currentTarget.src = '/assets/promo-style.jpg';
+                      }}
+                    />
+                  </div>
+                </SmartLink>
+              </div>
+            </section>
+          ),
+
+          shop_by_category: () =>
+            categories.length > 0 && (
+              <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-6">
+                <div className="text-center max-w-xl mx-auto mb-7">
+                  <div className="inline-flex items-center gap-2.5">
+                    <MowsThreeSparks className="w-6 h-6 sm:w-7 sm:h-7 -mt-2" />
+                    <h2 className="font-display text-3xl sm:text-4xl lg:text-[42px] text-[#09226C] relative inline-block">
+                      SHOP BY CATEGORY
+                      <MowsBrushStroke className="w-full h-3 -mt-1 opacity-85" />
+                    </h2>
+                    <MowsYellowCrown className="w-8 h-7 sm:w-9 sm:h-8 -mt-2" />
+                  </div>
+                  <p className="text-sm text-[#09226C]/75 mt-1.5">
+                    Modern Korean-inspired silhouettes crafted for ages 4–15.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+                  {categories.map((cat, idx) => {
+                    const catL = (cat.name || '').toLowerCase();
+                    const catProductImages = Array.isArray(cat.preview_images)
+                      ? cat.preview_images
+                      : FALLBACK_PRODUCTS.filter((p) => {
+                          if (p.total_stock === 0) return false;
+                          const pc = (p.category || '').toLowerCase();
+                          if (catL.includes('t-shirt') || catL.includes('tshirt')) return pc.includes('t-shirt');
+                          if (catL.includes('bottom')) return ['cargo pants', 'joggers', 'shorts', 'relaxed pants'].includes(pc);
+                          if (catL.includes('co-ord') || catL.includes('coord')) return pc.includes('co-ord') || pc.includes('set');
+                          if (catL.includes('hoodie')) return pc.includes('hoodie') || pc.includes('sweatshirt');
+                          return pc.includes(catL);
+                        }).map((p) => p.primary_image);
+                    return (
+                    <SmartLink
+                      key={cat.id || cat.slug}
+                      to={cat.link_url || `/shop?category=${encodeURIComponent(cat.name)}`}
+                      onMouseEnter={() => setHoveredKey(`cat-${cat.id || cat.slug}`)}
+                      onMouseLeave={() => setHoveredKey(null)}
+                      style={{ backgroundColor: cat.bg_color || (idx % 2 === 0 ? '#EAF1FB' : '#FFF6DC') }}
+                      className="group rounded-3xl p-3.5 sm:p-4 border border-[#09226C]/10 mows-card-hover flex flex-col justify-between relative overflow-hidden shadow-2xs"
+                    >
+                      <span className="absolute top-3 right-3 text-[#FEB50D] text-lg font-bold animate-mows-twinkle z-10">
+                        {idx % 2 === 0 ? '☆' : '♛'}
+                      </span>
+                      <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-white/85 mb-3">
+                        <HoverImageCarousel
+                          images={[cat.image_url, ...catProductImages]}
+                          fallbackSrc="/assets/categories/tshirts.jpg"
+                          alt={cat.name}
+                          hovered={hoveredKey === `cat-${cat.id || cat.slug}`}
+                          className="w-full h-full object-cover object-top"
+                        />
+                      </div>
+                      <div className="bg-white/95 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-2xs border border-[#09226C]/5">
+                        <div className="min-w-0">
+                          <h3 className="font-display text-xl sm:text-2xl text-[#09226C] leading-none truncate">
+                            {cat.name}
+                          </h3>
+                          <p className="font-nav text-[11px] font-medium text-[#09226C]/65 mt-1 truncate">
+                            {cat.tagline || 'Shop Now →'}
+                          </p>
+                        </div>
+                        <span className="w-8 h-8 rounded-full bg-[#FFF9EB] text-[#09226C] group-hover:bg-[#FEB50D] flex items-center justify-center shrink-0 transition-colors">
+                          <ArrowRight className="w-4 h-4" />
+                        </span>
+                      </div>
+                    </SmartLink>
+                    );
+                  })}
+                </div>
+              </section>
+            ),
+
+          mid_carousel: () =>
+            activeMidSlide && (
+              <section
+                className="max-w-7xl mx-auto px-4 sm:px-6 pb-10"
+                onMouseEnter={() => setMidHovered(true)}
+                onMouseLeave={() => setMidHovered(false)}
+              >
+                <div
+                  className="group relative rounded-3xl overflow-hidden border border-[#09226C]/12 shadow-sm mows-card-hover flex items-center justify-center"
+                  style={{ backgroundColor: activeMidSlide.bg_color || '#FDF7EB' }}
+                >
+                  <HeroMotionGraphics isFullBanner />
+
+                  {activeMidSlide.primary_btn_link ? (
+                    <SmartLink to={activeMidSlide.primary_btn_link} className="block w-full relative z-10">
+                      <img
+                        src={activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
+                        alt={activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
+                        className={
+                          activeMidSlide.fit_mode === 'cover'
+                            ? `w-full h-[200px] sm:h-[340px] lg:h-[440px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
+                            : `w-full h-auto max-h-[360px] sm:max-h-[480px] lg:max-h-[540px] object-contain mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
+                        }
+                        onError={(e) => {
+                          e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
+                        }}
+                      />
+                    </SmartLink>
+                  ) : (
+                    <img
+                      src={activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
+                      alt={activeMidSlide.title || 'MOWS Promotional Showcase'}
+                      className={
+                        activeMidSlide.fit_mode === 'cover'
+                          ? `relative z-10 w-full h-[200px] sm:h-[340px] lg:h-[440px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
+                          : `relative z-10 w-full h-auto max-h-[360px] sm:max-h-[480px] lg:max-h-[540px] object-contain mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
+                      }
+                      onError={(e) => {
+                        e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
+                      }}
+                    />
+                  )}
+
+                  {midSlides.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setMidSlideIdx((prev) => (prev - 1 + midSlides.length) % midSlides.length)}
+                        aria-label="Previous middle banner"
+                        className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMidSlideIdx((prev) => (prev + 1) % midSlides.length)}
+                        aria-label="Next middle banner"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-white/85 px-3 py-1 rounded-full shadow-xs">
+                        {midSlides.map((s, idx) => (
+                          <button
+                            key={s.id || idx}
+                            type="button"
+                            onClick={() => setMidSlideIdx(idx)}
+                            aria-label={`Middle banner ${idx + 1}`}
+                            className={`h-2 rounded-full transition-all cursor-pointer ${
+                              idx === midSlideIdx ? 'w-6 bg-[#09226C]' : 'w-2 bg-[#09226C]/30'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </section>
+            ),
+
+          shop_the_look: () =>
+            settings.show_shop_the_look === '1' &&
+            shopTheLookItems.length > 0 && (
+              <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-12 sm:pb-14">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-7">
+                  <div>
+                    <h2 className="font-display text-3xl sm:text-4xl lg:text-[42px] text-[#09226C] inline-flex items-center gap-2">
+                      <span>SHOP THE LOOK</span>
+                      <MowsYellowCrown className="w-8 h-7 -mt-2" />
+                    </h2>
+                    <p className="text-sm text-[#09226C]/75">Complete MOWS outfits curated on child models.</p>
+                  </div>
+                  <SmartLink
+                    to={settings.shop_the_look_link || '/collections'}
+                    className="font-nav text-xs font-semibold text-[#09226C] hover:text-[#FEB50D] inline-flex items-center gap-1"
+                  >
+                    View All Outfits <ArrowRight className="w-3.5 h-3.5" />
+                  </SmartLink>
+                </div>
+
+                <div className="grid sm:grid-cols-3 gap-5">
+                  {shopTheLookItems.map((look, idx) => (
+                    <SmartLink
+                      key={look.id || idx}
+                      to={resolveOptionalLink(look.link_url || look.link, look.banner_images_json, 'look', idx)}
+                      onMouseEnter={() => setHoveredKey(`look-${look.id || idx}`)}
+                      onMouseLeave={() => setHoveredKey(null)}
+                      style={{ backgroundColor: look.bg_color || look.bg || '#EAF2FA' }}
+                      className="group rounded-3xl p-4 border border-[#09226C]/10 mows-card-hover flex flex-col justify-between shadow-xs"
+                    >
+                      <div className="aspect-[16/10] rounded-2xl overflow-hidden bg-[#FFFDF8] mb-4 relative flex items-center justify-center">
+                        <HoverImageCarousel
+                          images={[
+                            look.image_url || look.image,
+                            ...extractActiveBannerUrls(look.banner_images_json),
+                          ]}
+                          fallbackSrc="/assets/collections/mini-rebels.jpg"
+                          alt={look.title}
+                          hovered={hoveredKey === `look-${look.id || idx}`}
+                          className="w-full h-full object-contain"
+                        />
+                        {(look.badge || look.items) && (
+                          <span className="absolute bottom-2.5 left-2.5 z-10 px-3 py-1 rounded-full bg-white/95 text-[#09226C] text-[11px] font-bold shadow-xs">
+                            {look.badge || look.items}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-3 px-1">
+                        <div>
+                          <h3 className="font-display text-2xl text-[#09226C] leading-none">{look.title}</h3>
+                          <p className="text-xs text-[#09226C]/75 mt-1">{look.subtitle}</p>
+                        </div>
+                        <span className="px-3.5 py-2 rounded-full bg-[#09226C] text-white text-xs font-bold group-hover:bg-[#FEB50D] group-hover:text-[#09226C] transition-colors shrink-0">
+                          Shop →
+                        </span>
+                      </div>
+                    </SmartLink>
+                  ))}
+                </div>
+              </section>
+            ),
+
+          recently_purchased: () =>
+            settings.show_recently_purchased !== '0' &&
+            displayRecent.length > 0 && (
+              <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-12 sm:pb-14">
+                <div className="flex items-end justify-between gap-4 mb-6">
+                  <div>
+                    <h2 className="font-display text-3xl sm:text-4xl text-[#09226C] inline-flex items-center gap-2">
+                      <MowsYellowCrown className="w-7 h-6 -mt-1" />
+                      <span>RECENTLY PURCHASED</span>
+                    </h2>
+                    <p className="text-sm text-[#09226C]/75">
+                      {hasRecentOrders
+                        ? 'Trending pieces recently purchased by MOWS parents.'
+                        : 'Most-loved MOWS essentials shoppers pick together.'}
+                    </p>
+                  </div>
+                  <SmartLink
+                    to={resolveOptionalLink(settings.recent_view_all_link || '/best-sellers', settings.recent_banners_json, 'recent')}
+                    className="font-nav text-xs font-bold text-[#09226C] hover:text-[#FEB50D] inline-flex items-center gap-1 shrink-0"
+                  >
+                    View All <ArrowRight className="w-3.5 h-3.5" />
+                  </SmartLink>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                  {displayRecent.map((product) => (
+                    <ProductCard key={`recent-${product.id}`} product={product} />
+                  ))}
+                </div>
+              </section>
+            ),
+
+          little_explorers: () =>
+            settings.show_customer_gallery === '1' &&
+            galleryItems.length > 0 && (
+              <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-12 sm:pb-14">
+                <div className="bg-white rounded-3xl border border-[#09226C]/10 p-6 sm:p-8 shadow-xs">
+                  <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
+                    <div>
+                      <h2 className="font-display text-2xl sm:text-3xl text-[#09226C] inline-flex items-center gap-2">
+                        <span>LITTLE EXPLORERS IN MOWS</span>
+                        <ShieldCheck className="w-5 h-5 text-[#FEB50D]" />
+                      </h2>
+                      <p className="text-xs text-[#09226C]/70">
+                        Real everyday style snapshots · Tag <span className="font-bold text-[#09226C]">@mowskids</span> to share your look.
+                      </p>
+                    </div>
+                    <SmartLink to={settings.customer_gallery_link || '/shop'} className="font-nav text-xs font-bold text-[#09226C] hover:text-[#FEB50D]">
+                      Shop Featured Styles →
+                    </SmartLink>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {galleryItems.map((g, idx) => (
+                      <SmartLink
+                        key={g.id || idx}
+                        to={resolveOptionalLink(g.link_url || '/shop', g.banner_images_json, 'gallery', idx)}
+                        onMouseEnter={() => setHoveredKey(`gal-${g.id || idx}`)}
+                        onMouseLeave={() => setHoveredKey(null)}
+                        className="group relative aspect-square rounded-2xl overflow-hidden bg-[#FFF9EB] border border-[#09226C]/10"
+                      >
+                        <HoverImageCarousel
+                          images={[
+                            g.image_url || g.img,
+                            ...extractActiveBannerUrls(g.banner_images_json),
+                          ]}
+                          fallbackSrc="/assets/categories/tshirts.jpg"
+                          alt={g.title || g.caption}
+                          hovered={hoveredKey === `gal-${g.id || idx}`}
+                          className="w-full h-full object-cover object-top"
+                        />
+                        <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#09226C]/80 via-[#09226C]/35 to-transparent p-3">
+                          <span className="font-nav text-xs font-medium text-white block">{g.title || g.caption}</span>
+                          {g.subtitle && (
+                            <span className="text-[10px] text-white/80 block">{g.subtitle}</span>
+                          )}
+                        </div>
+                      </SmartLink>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            ),
+
+          about_quality: () => (
+            <section className="max-w-7xl mx-auto px-4 sm:px-6 pb-12 sm:pb-14 space-y-4 sm:space-y-5">
+              {/* Full-Width Landscape About MOWS Banner */}
+              <div className="bg-white rounded-3xl border border-[#09226C]/10 overflow-hidden grid grid-cols-1 md:grid-cols-12 items-stretch shadow-xs">
+                <div className="md:col-span-7 p-6 sm:p-10 flex flex-col justify-center items-start gap-4">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFF9EB] border border-[#FEB50D]/50 text-[11px] font-bold uppercase tracking-wider text-[#09226C]">
+                    Our Story
+                  </div>
+                  <h2 className="font-display text-3xl sm:text-4xl text-[#09226C] leading-none relative inline-block">
+                    <span>{settings.about_preview_heading || 'WELCOME TO THE WORLD OF MOWS'}</span>
+                    <MowsBrushStroke className="w-48 h-3 mt-1.5" />
+                  </h2>
+                  <p className="text-sm sm:text-[15px] text-[#09226C]/80 leading-relaxed max-w-2xl">
+                    {settings.about_preview_text}
+                  </p>
+                  <SmartLink
+                    to={settings.about_btn_link || '/about'}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs tracking-wide hover:brightness-95 mows-btn-bounce mt-1"
+                  >
+                    {settings.about_btn_text || 'DISCOVER OUR STORY'}
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </SmartLink>
+                </div>
+                <div className="md:col-span-5 bg-[#FFF9EB] border-t md:border-t-0 md:border-l border-[#09226C]/10 relative min-h-[240px] sm:min-h-[280px] overflow-hidden group">
+                  <img
+                    src={settings.about_preview_image || '/assets/about-preview.jpg'}
+                    alt="About MOWS Kids Clothing"
+                    className="w-full h-full max-h-[340px] md:max-h-none object-cover object-top transition-transform duration-700 ease-out group-hover:scale-106"
+                    onError={(e) => {
+                      e.currentTarget.src = '/assets/about-preview.jpg';
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Single-Line Clickable Quality Standard + Trust Highlights Banner Link */}
+              <SmartLink
+                to={settings.quality_btn_link || '/quality'}
+                className="group w-full rounded-2xl xl:rounded-full bg-white border border-[#09226C]/12 px-5 sm:px-7 py-3.5 shadow-xs hover:border-[#FEB50D] hover:bg-[#FFFDF8] flex flex-wrap xl:flex-nowrap items-center justify-between gap-x-5 gap-y-3 transition-all"
+              >
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="font-display text-lg sm:text-xl text-[#09226C] leading-none">
+                    THE MOWS QUALITY STANDARD
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-5">
+                  {[
+                    { icon: Gem, label: 'Premium Quality' },
+                    { icon: Feather, label: 'Soft & Breathable' },
+                    { icon: Sparkles, label: 'Trendy Styles' },
+                    { icon: Smile, label: 'Made for Kids' },
+                  ].map(({ icon: Icon, label }) => (
+                    <span
+                      key={label}
+                      className="inline-flex items-center gap-2 text-xs font-bold text-[#09226C] whitespace-nowrap"
+                    >
+                      <span className="w-7 h-7 rounded-full bg-[#FFF9EB] border border-[#FEB50D]/70 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                        <Icon className="w-3.5 h-3.5 text-[#09226C]" />
+                      </span>
+                      <span>{label}</span>
+                    </span>
+                  ))}
+                </div>
+
+                <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#FFF9EB] border border-[#FEB50D] text-xs font-bold text-[#09226C] group-hover:bg-[#FEB50D] transition-colors shrink-0">
+                  Read More
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </SmartLink>
+            </section>
+          ),
+        };
+
+        return orderedKeys.map((secKey) => <Fragment key={secKey}>{sections[secKey]?.()}</Fragment>);
+      })()}
+      </div>
+    </div>
+  );
+}

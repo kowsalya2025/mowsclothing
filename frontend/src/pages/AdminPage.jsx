@@ -1,0 +1,3760 @@
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  AlertTriangle,
+  BarChart3,
+  Download,
+  FolderKanban,
+  Layers,
+  Lock,
+  Mail,
+  Package,
+  Plus,
+  Settings,
+  ShoppingBag,
+  Tag,
+  Trash2,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react';
+import { useStore } from '../context/StoreContext';
+import { apiRequest, formatINR } from '../lib/api';
+import {
+  DEFAULT_CUSTOMER_GALLERY,
+  DEFAULT_HOMEPAGE_SECTION_ORDER,
+  DEFAULT_SHOP_THE_LOOK,
+  HOMEPAGE_SECTION_META,
+  parseJsonList,
+  resolveHomepageSectionOrder,
+} from '../lib/fallbackData';
+
+const SUGGESTED_MEDIA = {
+  HERO_CAROUSEL: '1600 × 600 px (Wide Landscape · Same size for all 5 slides)',
+  MID_CAROUSEL: '1600 × 550 px (Wide Landscape · Same size for all 3 slides)',
+  CATEGORY_CAROUSEL: '1600 × 550 px (Wide Landscape · Same size for all 5 slides)',
+};
+
+const ROUTE_PRESETS = [
+  { label: 'Shop All (/shop)', value: '/shop' },
+  { label: 'All Discounted / Offer Products (% Off)', value: '/shop?on_sale=1' },
+  { label: 'New Arrivals (/new-arrivals)', value: '/new-arrivals' },
+  { label: 'Featured / Best Sellers (/best-sellers)', value: '/best-sellers' },
+  { label: 'Explore Collections (/collections)', value: '/collections' },
+  { label: 'About MOWS (/about)', value: '/about' },
+  { label: 'Quality Standard (/quality)', value: '/quality' },
+  { label: 'Size Guide (/size-guide)', value: '/size-guide' },
+  { label: 'Contact Us (/contact)', value: '/contact' },
+];
+
+function DynamicLinkField({ label, value, onChange, categories = [], collections = [] }) {
+  const catOptions = categories.map((c) => ({
+    label: `Category: ${c.name}`,
+    value: c.link_url && c.link_url !== '/shop' ? c.link_url : `/shop?category=${encodeURIComponent(c.name)}`,
+  }));
+  const colOptions = collections.map((c) => ({
+    label: `Collection: ${c.name}`,
+    value: `/collections/${c.slug}`,
+  }));
+  const allValues = new Set([...ROUTE_PRESETS, ...catOptions, ...colOptions].map((o) => o.value));
+
+  return (
+    <div className="min-w-0">
+      <label className="block text-xs font-bold mb-1">{label}</label>
+      <div className="flex flex-col sm:flex-row gap-1.5">
+        <input
+          value={value || ''}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Leave empty for No Link, or /shop"
+          className="flex-1 min-w-0 rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs font-mono bg-white"
+        />
+        <select
+          value={value === '' ? '__NONE__' : allValues.has(value) ? value : ''}
+          onChange={(e) => {
+            if (e.target.value === '__NONE__') onChange('');
+            else if (e.target.value) onChange(e.target.value);
+          }}
+          aria-label={`${label} quick pick`}
+          className="w-full sm:w-40 shrink-0 rounded-xl border border-[#09226C]/20 px-2 py-2 text-xs bg-[#FFF9EB]"
+        >
+          <option value="">Select Link...</option>
+          <option value="__NONE__">No Link (Display Only)</option>
+          {catOptions.length > 0 && (
+            <optgroup label="Categories">
+              {catOptions.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {colOptions.length > 0 && (
+            <optgroup label="Style Collections">
+              {colOptions.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          <optgroup label="Store & Sale Pages">
+            {ROUTE_PRESETS.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </optgroup>
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function parseOfferIdsFromLink(link = '') {
+  if (!link || !link.includes('offer_ids=')) return [];
+  try {
+    const query = link.split('?')[1] || '';
+    const sp = new URLSearchParams(query);
+    const raw = sp.get('offer_ids') || '';
+    return raw
+      .split(',')
+      .map((n) => Number(n.trim()))
+      .filter((n) => n > 0);
+  } catch {
+    return [];
+  }
+}
+
+function buildOfferLink(ids, offerTitle, bannerImg) {
+  if (!ids || ids.length === 0) return '/shop?on_sale=1';
+  const qs = new URLSearchParams();
+  qs.set('offer_ids', ids.join(','));
+  if (offerTitle && offerTitle.trim()) qs.set('offer_title', offerTitle.trim());
+  if (bannerImg && bannerImg.trim()) qs.set('offer_banner', bannerImg.trim());
+  return `/shop?${qs.toString()}`;
+}
+
+function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
+  const [open, setOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [catFilter, setCatFilter] = useState('');
+
+  const selectedIds = Array.isArray(banner.offer_product_ids) && banner.offer_product_ids.length > 0
+    ? banner.offer_product_ids.map(Number)
+    : parseOfferIdsFromLink(banner.primary_btn_link);
+
+  const selectedSet = new Set(selectedIds);
+  const discountedIds = products
+    .filter((p) => p.compare_at_price && Number(p.compare_at_price) > Number(p.price))
+    .map((p) => Number(p.id));
+
+  const visibleProducts = products.filter((p) => {
+    const matchSearch =
+      !searchTerm.trim() ||
+      p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (p.category || '').toLowerCase().includes(searchTerm.toLowerCase());
+    const matchCat = !catFilter || (p.category || '').toLowerCase() === catFilter.toLowerCase();
+    return matchSearch && matchCat;
+  });
+
+  const applyIds = (nextIds, nextTitle = banner.offer_title || banner.title || 'Special Offer Picks') => {
+    const unique = Array.from(new Set(nextIds.map(Number).filter(Boolean)));
+    onUpdateBanner({
+      offer_product_ids: unique,
+      offer_title: nextTitle,
+      primary_btn_link: buildOfferLink(unique, nextTitle, banner.image),
+    });
+  };
+
+  const toggleProduct = (pid) => {
+    const numId = Number(pid);
+    const nextIds = selectedSet.has(numId)
+      ? selectedIds.filter((id) => id !== numId)
+      : [...selectedIds, numId];
+    applyIds(nextIds);
+  };
+
+  return (
+    <div className="sm:col-span-2 lg:col-span-3 rounded-2xl border border-[#FEB50D]/45 bg-[#FFF9EB]/90 p-3 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-bold text-[#09226C]">Quick Link Builder:</span>
+          <select
+            value=""
+            onChange={(e) => {
+              if (!e.target.value) return;
+              onUpdateBanner({ primary_btn_link: e.target.value, offer_product_ids: [] });
+            }}
+            className="rounded-xl border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white font-semibold"
+          >
+            <option value="">Link Banner to a Category...</option>
+            {categories.map((cat) => (
+              <option
+                key={cat.id}
+                value={cat.link_url && cat.link_url !== '/shop' ? cat.link_url : `/shop?category=${encodeURIComponent(cat.name)}`}
+              >
+                Category: {cat.name}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateBanner({
+                primary_btn_link: '/shop?on_sale=1',
+                offer_product_ids: [],
+              })
+            }
+            className="px-2.5 py-1.5 rounded-xl bg-white border border-[#09226C]/20 text-xs font-bold text-[#09226C] hover:border-[#09226C]"
+          >
+            All % Discounted Products
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
+          >
+            <Tag className="w-3.5 h-3.5" />
+            {open ? 'Hide' : 'Pick'} Sale Offer Products ({selectedIds.length} selected)
+          </button>
+        </div>
+
+        {selectedIds.length > 0 && (
+          <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+            Linked to {selectedIds.length} selected offer product{selectedIds.length > 1 ? 's' : ''}
+          </span>
+        )}
+      </div>
+
+      {open && (
+        <div className="bg-white rounded-xl border border-[#09226C]/15 p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={banner.offer_title ?? banner.title ?? ''}
+              onChange={(e) => {
+                const nextTitle = e.target.value;
+                if (selectedIds.length > 0) {
+                  applyIds(selectedIds, nextTitle);
+                } else {
+                  onUpdateBanner({ offer_title: nextTitle });
+                }
+              }}
+              placeholder="Offer Page Title (e.g. Mega Sale - Up to 50% Off)"
+              className="flex-1 min-w-[200px] rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search products..."
+              className="w-40 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs"
+            />
+            <select
+              value={catFilter}
+              onChange={(e) => setCatFilter(e.target.value)}
+              className="rounded-lg border border-[#09226C]/20 px-2 py-1.5 text-xs bg-[#FFF9EB]"
+            >
+              <option value="">All Categories</option>
+              {[...new Set(products.map((p) => p.category).filter(Boolean))].map((catName) => (
+                <option key={catName} value={catName}>
+                  {catName}
+                </option>
+              ))}
+            </select>
+            {discountedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => applyIds(discountedIds)}
+                className="px-2.5 py-1.5 rounded-lg bg-[#09226C] text-white text-[11px] font-bold"
+              >
+                Select All % Off ({discountedIds.length})
+              </button>
+            )}
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateBanner({
+                    offer_product_ids: [],
+                    primary_btn_link: '/shop',
+                  })
+                }
+                className="px-2 py-1.5 rounded-lg border border-red-200 text-red-600 text-[11px] font-bold"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+            {visibleProducts.map((prod) => {
+              const checked = selectedSet.has(Number(prod.id));
+              const pct =
+                prod.compare_at_price && Number(prod.compare_at_price) > Number(prod.price)
+                  ? Math.round(((Number(prod.compare_at_price) - Number(prod.price)) / Number(prod.compare_at_price)) * 100)
+                  : 0;
+              return (
+                <label
+                  key={prod.id}
+                  className={`flex items-center gap-2 p-2 rounded-xl border cursor-pointer transition text-xs ${
+                    checked ? 'border-[#09226C] bg-[#FFF4D6]' : 'border-[#09226C]/10 hover:bg-[#FFF9EB]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleProduct(prod.id)}
+                    className="accent-[#09226C] shrink-0"
+                  />
+                  <img
+                    src={prod.primary_image || '/assets/products/mini-rebels-tee.jpg'}
+                    alt={prod.name}
+                    className="w-9 h-9 rounded-lg object-cover border border-[#09226C]/10 shrink-0 bg-white"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-[#09226C] truncate">{prod.name}</p>
+                    <div className="flex items-center gap-1.5 text-[10px] text-[#09226C]/70">
+                      <span className="truncate">{prod.category}</span>
+                      <span>·</span>
+                      <span className="font-bold text-[#09226C]">{formatINR(prod.price)}</span>
+                      {pct > 0 && (
+                        <span className="px-1.5 py-0.2 rounded-full bg-[#09226C] text-white font-bold">
+                          -{pct}%
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onUpload }) {
+  let rawSlides = [];
+  let hasExplicitJsonArray = false;
+  if (slidesJson) {
+    try {
+      const parsed = typeof slidesJson === 'string' ? JSON.parse(slidesJson) : slidesJson;
+      if (Array.isArray(parsed)) {
+        rawSlides = parsed;
+        hasExplicitJsonArray = true;
+      }
+    } catch {}
+  }
+  if (!hasExplicitJsonArray && rawSlides.length === 0 && fallbackSingle) rawSlides = [fallbackSingle];
+
+  // Normalize to { url, enabled } objects
+  const slides = rawSlides.map((s) =>
+    typeof s === 'string' ? { url: s, enabled: true } : { url: s?.url || '', enabled: s?.enabled !== false }
+  );
+
+  const commit = (next) => {
+    const trimmed = next.slice(0, 5);
+    const firstActive = trimmed.find((s) => s.enabled && s.url);
+    onChange(JSON.stringify(trimmed), firstActive?.url || '');
+  };
+
+  return (
+    <div className="space-y-3 border-t border-[#09226C]/10 pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span className="text-xs font-bold block">
+            {label} ({slides.filter((s) => s.enabled).length}/5 Active)
+          </span>
+          <span className="text-[11px] text-[#09226C]/65 block">
+            Plain top carousel banners (no link). Supports 1 to 5 images.{' '}
+            <span className="font-semibold text-[#09226C]">Suggested: {SUGGESTED_MEDIA.CATEGORY_CAROUSEL}</span> — any uploaded size auto-optimizes cleanly.
+          </span>
+        </div>
+        {slides.length < 5 && (
+          <button
+            type="button"
+            onClick={() => commit([...slides, { url: '', enabled: true }])}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Slide ({slides.length}/5)
+          </button>
+        )}
+      </div>
+      <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+        {slides.map((slide, idx) => (
+          <div
+            key={idx}
+            className={`rounded-2xl border p-2.5 space-y-2 ${
+              slide.enabled ? 'border-[#09226C]/20 bg-[#FFFDF8]' : 'border-gray-200 bg-gray-50 opacity-70'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="px-2 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
+                Slide {idx + 1} · Suggested: 1600 × 550 px
+              </span>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1 font-bold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={slide.enabled}
+                    onChange={(e) => {
+                      const next = [...slides];
+                      next[idx] = { ...slide, enabled: e.target.checked };
+                      commit(next);
+                    }}
+                    className="accent-[#09226C]"
+                  />
+                  {slide.enabled ? 'Active' : 'Hidden'}
+                </label>
+                {idx > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = [...slides];
+                      [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                      commit(next);
+                    }}
+                    className="px-2 py-0.5 rounded-full border border-[#09226C]/20 text-[11px] font-bold"
+                  >
+                    ↑
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => commit(slides.filter((_, i) => i !== idx))}
+                  className="text-xs text-red-600 font-bold px-1.5 cursor-pointer"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center">
+              {slide.url && (
+                <img
+                  src={slide.url}
+                  alt={`Slide ${idx + 1}`}
+                  className="w-24 h-12 rounded-lg object-contain border border-[#09226C]/15 shrink-0 bg-[#FFF9EB]"
+                />
+              )}
+              <input
+                value={slide.url}
+                placeholder="/assets/banners/cat-tshirts.jpg"
+                onChange={(e) => {
+                  const next = [...slides];
+                  next[idx] = { ...slide, url: e.target.value };
+                  commit(next);
+                }}
+                className="flex-1 min-w-[160px] rounded-xl border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+              />
+              <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-[11px] font-bold cursor-pointer shrink-0">
+                <Upload className="w-3 h-3" /> Upload
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) =>
+                    onUpload(e.target.files?.[0], (uploadedUrl) => {
+                      const next = [...slides];
+                      next[idx] = { ...slide, url: uploadedUrl };
+                      commit(next);
+                    })
+                  }
+                />
+              </label>
+            </div>
+          </div>
+        ))}
+        {slides.length === 0 && (
+          <div className="rounded-xl border border-dashed border-[#09226C]/20 bg-[#FFFDF8] p-3 text-center text-[11px] text-[#09226C]/65">
+            No slides added — no banner will be shown on the storefront until you click Add Slide.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const EMPTY_PRODUCT = {
+  id: null,
+  sku: '',
+  name: '',
+  collection_id: 1,
+  category: 'Oversized T-Shirts',
+  short_description: '',
+  description: '',
+  price: '799',
+  compare_at_price: '',
+  fabric_composition: 'Cotton Jersey (to be confirmed)',
+  gsm: '',
+  fit_type: 'Oversized / Relaxed',
+  neck_style: 'Ribbed Crew Neck',
+  sleeve_type: 'Half Sleeve',
+  print_technique: 'Screen Print',
+  care_instructions: 'Machine wash cold with similar colours.',
+  age_range: '4–15 years',
+  is_new_arrival: true,
+  is_featured: true,
+  is_best_seller: false,
+  status: 'active',
+  images: [{ image_url: '/assets/products/tee-navy.svg', view_type: 'front', alt_text: '' }],
+  variants: [
+    { sku: '', color_name: 'Royal Navy', color_hex: '#09226C', size: '6-7Y', stock_qty: 10 },
+    { sku: '', color_name: 'Royal Navy', color_hex: '#09226C', size: '8-9Y', stock_qty: 10 },
+  ],
+};
+
+const EMPTY_CATEGORY = {
+  id: null,
+  name: '',
+  slug: '',
+  tagline: '',
+  image_url: '/assets/categories/tshirts.jpg',
+  banner_image_url: '',
+  banner_images_json: JSON.stringify([{ url: '', enabled: true }]),
+  bg_color: '#EAF1FB',
+  link_url: '/shop',
+  sort_order: 0,
+  is_active: 1,
+};
+
+const EMPTY_COLLECTION = {
+  id: null,
+  name: '',
+  slug: '',
+  tagline: '',
+  description: '',
+  image_url: '/assets/collections/mini-rebels.jpg',
+  banner_image_url: '/assets/banners/col-mini-rebels.jpg',
+  bg_color: '#FFF4D6',
+  accent_color: '#09226C',
+  sort_order: 0,
+  is_active: 1,
+};
+
+function OptionalShowcaseEditor({
+  title,
+  items,
+  defaultImg,
+  showBadgeField = false,
+  categories,
+  collections,
+  products,
+  onChangeItems,
+  onUpload,
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  const updateItem = (idx, patch) => {
+    onChangeItems(items.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
+  };
+
+  const addItem = () => {
+    setExpanded(true);
+    onChangeItems([
+      ...items,
+      {
+        id: 'opt-' + Date.now(),
+        title: showBadgeField ? 'New MOWS Look' : 'MOWS Explorer Snapshot',
+        subtitle: showBadgeField ? 'Curated tee + bottom pairing' : 'Everyday MOWS style',
+        badge: showBadgeField ? 'Featured Look' : '',
+        image_url: defaultImg,
+        bg_color: '#FFF4D6',
+        link_url: categories[0]?.link_url || '/shop',
+        offer_product_ids: [],
+        banner_images_json: '[]',
+      },
+    ]);
+  };
+
+  return (
+    <div className="rounded-2xl border border-[#09226C]/15 bg-white p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="font-display text-lg text-[#09226C]">{title} ({items.length})</h3>
+          <p className="text-[11px] text-[#09226C]/65">
+            Link each card to a Category or specific Products. Optionally add 1–5 top carousel banners (if none uploaded, clicking goes straight to the linked Category / Products page).
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={addItem}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Card
+          </button>
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="px-3 py-1.5 rounded-full border border-[#09226C]/20 text-xs font-bold text-[#09226C] cursor-pointer"
+          >
+            {expanded ? 'Collapse Cards' : 'Configure Cards, Banners & Links'}
+          </button>
+        </div>
+      </div>
+
+      {expanded && (
+        <div className="space-y-4 pt-2 border-t border-[#09226C]/10">
+          {items.map((item, idx) => (
+            <div key={item.id || idx} className="rounded-2xl border border-[#09226C]/15 bg-[#FFF9EB]/65 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[11px] font-bold">
+                  Card {idx + 1}
+                </span>
+                {items.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeItems(items.filter((_, i) => i !== idx))}
+                    className="text-xs text-red-600 font-bold cursor-pointer"
+                  >
+                    Delete Card
+                  </button>
+                )}
+              </div>
+
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold mb-1">Card Title</label>
+                  <input
+                    value={item.title || ''}
+                    onChange={(e) => updateItem(idx, { title: e.target.value })}
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-1.5 text-xs bg-white"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold mb-1">Subtitle / Caption</label>
+                  <input
+                    value={item.subtitle || ''}
+                    onChange={(e) => updateItem(idx, { subtitle: e.target.value })}
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-1.5 text-xs bg-white"
+                  />
+                </div>
+                {showBadgeField && (
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Price / Outfit Badge</label>
+                    <input
+                      value={item.badge || ''}
+                      onChange={(e) => updateItem(idx, { badge: e.target.value })}
+                      placeholder="e.g. Tee ₹799 + Cargos ₹1,199"
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-1.5 text-xs bg-white"
+                    />
+                  </div>
+                )}
+
+                <div className="sm:col-span-2 min-w-0">
+                  <label className="block text-xs font-bold mb-1">
+                    Card Photo <span className="font-normal text-[#09226C]/60">(Suggested: 800 × 600 px · Auto-optimized)</span>
+                  </label>
+                  <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center">
+                    {item.image_url && (
+                      <img src={item.image_url} alt={item.title} className="w-10 h-10 rounded-lg object-cover border border-[#09226C]/15 shrink-0" />
+                    )}
+                    <input
+                      value={item.image_url || ''}
+                      onChange={(e) => updateItem(idx, { image_url: e.target.value })}
+                      className="flex-1 min-w-[140px] rounded-xl border border-[#09226C]/20 px-3 py-1.5 text-xs bg-white"
+                    />
+                    <label className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer shrink-0">
+                      <Upload className="w-3.5 h-3.5" /> Upload
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => onUpload(e.target.files?.[0], 'banners', (url) => updateItem(idx, { image_url: url }))}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {showBadgeField && (
+                  <div>
+                    <label className="block text-xs font-bold mb-1">Card BG Colour</label>
+                    <input
+                      type="color"
+                      value={item.bg_color || '#EAF2FA'}
+                      onChange={(e) => updateItem(idx, { bg_color: e.target.value })}
+                      className="h-9 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
+                    />
+                  </div>
+                )}
+
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <DynamicLinkField
+                    label="Card Linked Category / Products URL"
+                    value={item.link_url}
+                    categories={categories}
+                    collections={collections}
+                    onChange={(val) => updateItem(idx, { link_url: val })}
+                  />
+                </div>
+
+                <OfferProductsPicker
+                  banner={{
+                    title: item.title,
+                    image: item.image_url,
+                    primary_btn_link: item.link_url,
+                    offer_product_ids: item.offer_product_ids || [],
+                    offer_title: item.offer_title || item.title,
+                  }}
+                  products={products}
+                  categories={categories}
+                  onUpdateBanner={(patch) =>
+                    updateItem(idx, {
+                      ...(patch.primary_btn_link !== undefined ? { link_url: patch.primary_btn_link } : {}),
+                      ...(patch.offer_product_ids !== undefined ? { offer_product_ids: patch.offer_product_ids } : {}),
+                      ...(patch.offer_title !== undefined ? { offer_title: patch.offer_title } : {}),
+                    })
+                  }
+                />
+              </div>
+
+              <BannerCarouselEditor
+                label="Optional Top Banners (Leave empty to jump straight to Category / Products)"
+                slidesJson={item.banner_images_json}
+                fallbackSingle=""
+                onChange={(nextJson) => updateItem(idx, { banner_images_json: nextJson })}
+                onUpload={(file, cb) => onUpload(file, 'banners', cb)}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function AdminPage() {
+  const { user, loginUser, refreshStorefront } = useStore();
+  const [loginForm, setLoginForm] = useState({ email: 'admin@mowskids.com', password: '' });
+  const [loginError, setLoginError] = useState('');
+
+  const [tab, setTab] = useState('overview');
+  const [dashboard, setDashboard] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [collections, setCollections] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [orderFilter, setOrderFilter] = useState('all');
+  const [productSearch, setProductSearch] = useState('');
+  const [productCategoryFilter, setProductCategoryFilter] = useState('all');
+  const [productStatusFilter, setProductStatusFilter] = useState('all');
+  const [settingsForm, setSettingsForm] = useState({});
+  const [banners, setBanners] = useState([]);
+  const [midBanners, setMidBanners] = useState([]);
+  const [coupons, setCoupons] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [engagement, setEngagement] = useState({ subscribers: [], messages: [] });
+  const [couponForm, setCouponForm] = useState({
+    code: '',
+    discount_type: 'percent',
+    discount_value: '10',
+    min_order_amount: '999',
+  });
+
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [editingCollection, setEditingCollection] = useState(null);
+  const [highlightCategoryId, setHighlightCategoryId] = useState(null);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [pwForm, setPwForm] = useState({
+    current_password: '',
+    new_email: '',
+    new_password: '',
+    confirm_password: '',
+  });
+  const [pwSaving, setPwSaving] = useState(false);
+
+  const isAdmin = user?.role === 'admin';
+
+  const loadAll = async () => {
+    try {
+      const [dash, prods, cats, cols, ords, sett, coups, custs, eng] = await Promise.all([
+        apiRequest('/admin/dashboard'),
+        apiRequest('/admin/products'),
+        apiRequest('/admin/categories'),
+        apiRequest('/admin/collections'),
+        apiRequest('/admin/orders'),
+        apiRequest('/admin/settings'),
+        apiRequest('/admin/coupons'),
+        apiRequest('/admin/customers'),
+        apiRequest('/admin/engagement'),
+      ]);
+      setDashboard(dash);
+      setProducts(prods || []);
+      setCategories(cats || []);
+      setCollections(cols || []);
+      setOrders(ords || []);
+      setSettingsForm(sett || {});
+      setCoupons(coups || []);
+      setCustomers(custs || []);
+      setEngagement(eng || { subscribers: [], messages: [] });
+
+      let parsedBanners = [];
+      let hasExplicitHeroJson = false;
+      if (sett?.hero_banners_json) {
+        try {
+          const arr = JSON.parse(sett.hero_banners_json);
+          if (Array.isArray(arr)) {
+            parsedBanners = arr;
+            hasExplicitHeroJson = true;
+          }
+        } catch {}
+      }
+      if (!hasExplicitHeroJson && parsedBanners.length === 0 && sett?.hero_image) {
+        parsedBanners = [
+          {
+            id: 'main-hero',
+            title: 'Main Brand Hero',
+            enabled: true,
+            mode: sett?.hero_mode || 'split',
+            image: sett?.hero_image || '/assets/hero-mows-banner.jpg',
+            bg_color: sett?.hero_bg_color || '#FDF7EB',
+            bg_image: sett?.hero_bg_image || '',
+            show_logo: sett?.hero_show_logo !== '0',
+            headline_top: sett?.hero_headline_top || 'Little styles.',
+            headline_accent: sett?.hero_headline_accent || 'Big personalities.',
+            subtext: sett?.hero_subtext || 'Discover modern everyday fashion for little explorers.',
+            primary_btn_text: sett?.hero_btn_text || 'Shop New Arrivals',
+            primary_btn_link: sett?.hero_btn_link || '/new-arrivals',
+            primary_btn_bg: sett?.hero_btn_bg || '#09226C',
+            primary_btn_text_color: sett?.hero_btn_text_color || '#FFFFFF',
+            secondary_btn_text: sett?.hero_secondary_btn_text || '',
+            secondary_btn_link: sett?.hero_secondary_btn_link || '/collections',
+          },
+        ];
+      }
+      setBanners(parsedBanners);
+
+      let parsedMid = [];
+      if (sett?.mid_banners_json) {
+        try {
+          const arr = JSON.parse(sett.mid_banners_json);
+          if (Array.isArray(arr)) parsedMid = arr.slice(0, 3);
+        } catch {}
+      }
+      setMidBanners(parsedMid);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  useEffect(() => {
+    if (isAdmin) loadAll();
+  }, [isAdmin]);
+
+  const handleAdminLogin = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    try {
+      const res = await apiRequest('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(loginForm),
+      });
+      if (res.user?.role !== 'admin') {
+        setLoginError('This account does not have store admin permissions.');
+        return;
+      }
+      loginUser(res.token, res.user);
+    } catch (err) {
+      setLoginError(err.message);
+    }
+  };
+
+  const showToast = (msg) => {
+    setNotice(msg);
+    setTimeout(() => setNotice(''), 3500);
+  };
+
+  const optimizeImageBeforeUpload = (file, folder) =>
+    new Promise((resolve) => {
+      if (!file || !file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+        resolve(file);
+        return;
+      }
+      const maxW = folder === 'banners' ? 1920 : 1200;
+      const maxH = folder === 'banners' ? 1080 : 1200;
+      const img = new Image();
+      const objUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(objUrl);
+        let { width, height } = img;
+        const scale = Math.min(1, maxW / width, maxH / height);
+        const targetW = Math.max(1, Math.round(width * scale));
+        const targetH = Math.max(1, Math.round(height * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        // Preserve PNG only if the image contains actual transparent pixels; otherwise output compact WebP
+        let hasAlpha = false;
+        if (file.type === 'image/png') {
+          try {
+            const sample = ctx.getImageData(0, 0, Math.min(targetW, 200), Math.min(targetH, 200)).data;
+            for (let i = 3; i < sample.length; i += 16) {
+              if (sample[i] < 245) {
+                hasAlpha = true;
+                break;
+              }
+            }
+          } catch {}
+        }
+
+        const outMime = hasAlpha ? 'image/png' : 'image/webp';
+        const outExt = hasAlpha ? 'png' : 'webp';
+        canvas.toBlob(
+          (blob) => {
+            if (!blob || (blob.size >= file.size && scale === 1)) {
+              resolve(file);
+              return;
+            }
+            const baseName = (file.name || 'image').replace(/\.[^.]+$/, '');
+            resolve(new File([blob], `${baseName}.${outExt}`, { type: outMime }));
+          },
+          outMime,
+          0.88
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        resolve(file);
+      };
+      img.src = objUrl;
+    });
+
+  const handleUploadImage = async (file, folder, onUrl) => {
+    if (!file) return;
+    try {
+      const optimized = await optimizeImageBeforeUpload(file, folder);
+      const fd = new FormData();
+      fd.append('image', optimized);
+      fd.append('folder', folder);
+      const res = await apiRequest('/admin/upload', { method: 'POST', body: fd });
+      onUrl(res.url);
+      const kb = Math.round(optimized.size / 1024);
+      showToast(`Optimized & uploaded (${kb} KB)`);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleSaveProduct = async (e) => {
+    e.preventDefault();
+    setError('');
+    try {
+      const payload = {
+        ...editingProduct,
+        variants: editingProduct.variants.map((v, i) => ({
+          ...v,
+          sku: v.sku || `${editingProduct.sku}-${i + 1}`,
+        })),
+      };
+      if (editingProduct.id) {
+        await apiRequest(`/admin/products/${editingProduct.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+      } else {
+        await apiRequest('/admin/products', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      }
+      setEditingProduct(null);
+      await loadAll();
+      await refreshStorefront();
+      showToast('Product saved!');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDeleteProduct = async (id) => {
+    if (!confirm('Delete this product?')) return;
+    await apiRequest(`/admin/products/${id}`, { method: 'DELETE' });
+    await loadAll();
+    await refreshStorefront();
+    showToast('Product deleted.');
+  };
+
+  const handleSaveCategory = async (e) => {
+    e.preventDefault();
+    setError('');
+    try {
+      const isNew = !editingCategory.id;
+      const autoLink =
+        isNew && (!editingCategory.link_url || editingCategory.link_url === '/shop')
+          ? `/shop?category=${encodeURIComponent(editingCategory.name)}`
+          : editingCategory.link_url;
+      const payload = { ...editingCategory, link_url: autoLink };
+
+      let createdId = editingCategory.id;
+      if (editingCategory.id) {
+        await apiRequest(`/admin/categories/${editingCategory.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+      } else {
+        const res = await apiRequest('/admin/categories', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        createdId = res?.id || null;
+      }
+      setEditingCategory(null);
+      await loadAll();
+      await refreshStorefront();
+      if (isNew) {
+        setHighlightCategoryId(createdId);
+        setTab('settings');
+        showToast('Category created! Configure its carousel banner images below.');
+        setTimeout(() => {
+          const el =
+            (createdId && document.getElementById(`category-banner-${createdId}`)) ||
+            document.getElementById('category-banners-section');
+          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 180);
+      } else {
+        showToast('Category saved!');
+      }
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDeleteCategory = async (id) => {
+    if (!confirm('Delete this category?')) return;
+    await apiRequest(`/admin/categories/${id}`, { method: 'DELETE' });
+    await loadAll();
+    await refreshStorefront();
+    showToast('Category deleted.');
+  };
+
+  const handleSaveCollection = async (e) => {
+    e.preventDefault();
+    setError('');
+    try {
+      if (editingCollection.id) {
+        await apiRequest(`/admin/collections/${editingCollection.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(editingCollection),
+        });
+      } else {
+        await apiRequest('/admin/collections', {
+          method: 'POST',
+          body: JSON.stringify(editingCollection),
+        });
+      }
+      setEditingCollection(null);
+      await loadAll();
+      await refreshStorefront();
+      showToast('Collection saved!');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDeleteCollection = async (id) => {
+    if (!confirm('Delete this style collection?')) return;
+    await apiRequest(`/admin/collections/${id}`, { method: 'DELETE' });
+    await loadAll();
+    await refreshStorefront();
+    showToast('Collection deleted.');
+  };
+
+  const handleUpdateOrder = async (orderId, patch) => {
+    await apiRequest(`/admin/orders/${orderId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+    await loadAll();
+    showToast('Order updated.');
+  };
+
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    const first = banners[0] || {};
+    const payload = {
+      ...settingsForm,
+      hero_banners_json: JSON.stringify(banners),
+      mid_banners_json: JSON.stringify(midBanners.slice(0, 3)),
+      hero_mode: first.mode || 'split',
+      hero_image: first.image || '/assets/hero-mows-banner.jpg',
+      hero_bg_color: first.bg_color || '#FDF7EB',
+      hero_bg_image: first.bg_image || '',
+      hero_show_logo: first.show_logo !== false ? '1' : '0',
+      hero_headline_top: first.headline_top || 'Little styles.',
+      hero_headline_accent: first.headline_accent || 'Big personalities.',
+      hero_subtext: first.subtext || '',
+      hero_btn_text: first.primary_btn_text || 'Shop New Arrivals',
+      hero_btn_link: first.primary_btn_link || '/new-arrivals',
+      hero_btn_bg: first.primary_btn_bg || '#09226C',
+      hero_btn_text_color: first.primary_btn_text_color || '#FFFFFF',
+      hero_secondary_btn_text: first.secondary_btn_text || '',
+      hero_secondary_btn_link: first.secondary_btn_link || '/collections',
+    };
+    await apiRequest('/admin/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    await refreshStorefront();
+    showToast('Store settings & banners saved!');
+  };
+
+  const updateBanner = (idx, patch) => {
+    setBanners((prev) => prev.map((b, i) => (i === idx ? { ...b, ...patch } : b)));
+  };
+
+  const addBanner = () => {
+    if (banners.length >= 5) {
+      setError('Maximum 5 home carousel slides allowed.');
+      return;
+    }
+    setBanners((prev) => [
+      ...prev,
+      {
+        id: 'banner-' + Date.now(),
+        title: 'Year-End Sale / Offer Banner',
+        enabled: true,
+        mode: 'full_banner',
+        fit_mode: 'contain',
+        image: '/assets/theme/mega-sale-banner.png',
+        bg_color: '#FDF7EB',
+        bg_image: '',
+        show_logo: true,
+        headline_top: 'Year-End Sale!',
+        headline_accent: 'Up to 50% Off.',
+        subtext: 'Limited time offers on MOWS streetwear.',
+        primary_btn_text: 'Shop Sale Now',
+        primary_btn_link: '/shop',
+        primary_btn_bg: '#09226C',
+        primary_btn_text_color: '#FFFFFF',
+        secondary_btn_text: 'Explore Collections',
+        secondary_btn_link: '/collections',
+      },
+    ]);
+  };
+
+  const updateMidBanner = (idx, patch) => {
+    setMidBanners((prev) => prev.map((b, i) => (i === idx ? { ...b, ...patch } : b)));
+  };
+
+  const addMidBanner = () => {
+    if (midBanners.length >= 3) {
+      setError('Maximum 3 middle carousel banners allowed.');
+      return;
+    }
+    setMidBanners((prev) => [
+      ...prev,
+      {
+        id: 'mid-' + Date.now(),
+        title: `Mid Promo Slide ${prev.length + 1}`,
+        enabled: true,
+        fit_mode: 'contain',
+        image: '/assets/theme/mega-sale-banner.png',
+        primary_btn_link: '/shop?on_sale=1',
+        offer_product_ids: [],
+        offer_title: 'Special MOWS Picks',
+      },
+    ]);
+  };
+
+  const handleAddCoupon = async (e) => {
+    e.preventDefault();
+    await apiRequest('/admin/coupons', {
+      method: 'POST',
+      body: JSON.stringify(couponForm),
+    });
+    setCouponForm({ code: '', discount_type: 'percent', discount_value: '10', min_order_amount: '999' });
+    await loadAll();
+    showToast('Coupon saved.');
+  };
+
+  const exportSubscribersCsv = () => {
+    const csv = ['Email,Subscribed At', ...engagement.subscribers.map((s) => `${s.email},${s.created_at}`)].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'mows-style-club-subscribers.csv';
+    a.click();
+  };
+
+  if (!isAdmin) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-14">
+        <form onSubmit={handleAdminLogin} className="bg-white rounded-3xl border border-[#09226C]/10 p-8 space-y-4 shadow-xs">
+          <div className="flex items-center gap-2">
+            <Lock className="w-5 h-5 text-[#FEB50D]" />
+            <h1 className="font-display text-3xl text-[#09226C]">MOWS Store Admin</h1>
+          </div>
+          <p className="text-xs text-[#09226C]/70">
+            Sign in with your store owner credentials to manage products, categories, collections, orders, banners &amp; settings.
+          </p>
+          <div>
+            <label className="block text-xs font-bold mb-1">Admin Email</label>
+            <input
+              required
+              type="email"
+              value={loginForm.email}
+              onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
+              className="w-full rounded-xl border border-[#09226C]/20 px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold mb-1">Password</label>
+            <input
+              required
+              type="password"
+              value={loginForm.password}
+              onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+              className="w-full rounded-xl border border-[#09226C]/20 px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          {loginError && <p className="text-xs text-red-600">{loginError}</p>}
+          <button
+            type="submit"
+            className="w-full py-3 rounded-full bg-[#09226C] text-white font-bold text-sm cursor-pointer"
+          >
+            Sign In to Admin
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  const filteredOrders = orderFilter === 'all' ? orders : orders.filter((o) => o.order_status === orderFilter);
+  const filteredProducts = products.filter((p) => {
+    const q = productSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.sku || '').toLowerCase().includes(q) ||
+      (p.category || '').toLowerCase().includes(q);
+    const matchesCat =
+      productCategoryFilter === 'all' ||
+      (p.category || '').toLowerCase() === productCategoryFilter.toLowerCase();
+    const matchesStatus = productStatusFilter === 'all' || p.status === productStatusFilter;
+    return matchesSearch && matchesCat && matchesStatus;
+  });
+
+  const handleExportOrdersCsv = () => {
+    const rows = [
+      ['Order Number', 'Customer Name', 'Email', 'Phone', 'City', 'Total (INR)', 'Payment Method', 'Payment Status', 'Order Status', 'Date'],
+      ...filteredOrders.map((o) => [
+        o.order_number,
+        o.customer_name,
+        o.customer_email,
+        o.customer_phone,
+        o.city,
+        o.total_amount,
+        o.payment_method,
+        o.payment_status,
+        o.order_status,
+        o.created_at,
+      ]),
+    ];
+    const csv = rows
+      .map((r) => r.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mows-orders-${orderFilter}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl sm:text-4xl text-[#09226C]">MOWS Store Admin</h1>
+          <p className="text-xs text-[#09226C]/70">
+            Manage products, categories, style collections, orders, banners, coupons &amp; customers without coding.
+          </p>
+        </div>
+        {notice && (
+          <span className="px-4 py-2 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+            {notice}
+          </span>
+        )}
+      </div>
+
+      {error && (
+        <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>
+      )}
+
+      {/* 8 Admin Tabs */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: 'overview', label: 'Overview', icon: BarChart3 },
+          { id: 'products', label: 'Products & Stock', icon: ShoppingBag },
+          { id: 'categories', label: 'Categories', icon: FolderKanban },
+          { id: 'collections', label: 'Collections (Styles)', icon: Layers },
+          { id: 'orders', label: 'Orders', icon: Package },
+          { id: 'settings', label: 'Banners, Theme & Links', icon: Settings },
+          { id: 'coupons', label: 'Coupons', icon: Tag },
+          { id: 'engagement', label: 'Customers & Inbox', icon: Users },
+        ].map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition cursor-pointer ${
+              tab === id ? 'bg-[#09226C] text-white' : 'bg-white border border-[#09226C]/15 text-[#09226C] hover:border-[#09226C]'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" /> {label}
+          </button>
+        ))}
+      </div>
+
+      {/* 1. Overview */}
+      {tab === 'overview' && dashboard && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+            {[
+              ['Total Revenue', formatINR(dashboard.stats.total_revenue)],
+              ['Total Orders', dashboard.stats.total_orders],
+              ['Pending Fulfilment', dashboard.stats.pending_orders ?? 0],
+              ['Delivered Orders', dashboard.stats.delivered_orders ?? 0],
+              ['Cancelled Orders', dashboard.stats.cancelled_orders ?? 0],
+              ['Active Products', dashboard.stats.active_products],
+              ['Draft Products', dashboard.stats.draft_products],
+              ['Customers', dashboard.stats.customers ?? customers.length],
+              ['Style Club', dashboard.stats.subscribers],
+              ['Unread Inbox', dashboard.stats.unread_messages],
+            ].map(([label, val]) => (
+              <div key={label} className="bg-white rounded-2xl p-4 border border-[#09226C]/10 min-w-0">
+                <p className="text-xs text-[#09226C]/65 truncate">{label}</p>
+                <p className="font-display text-2xl sm:text-3xl text-[#09226C] mt-1 break-words">{val}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid lg:grid-cols-3 gap-6">
+            <div className="bg-white rounded-3xl border border-[#09226C]/10 p-6">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <h2 className="font-display text-2xl text-[#09226C]">Recent Orders</h2>
+                <button
+                  type="button"
+                  onClick={handleExportOrdersCsv}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FFF4D6] border border-[#FEB50D] text-[11px] font-bold text-[#09226C] cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" /> CSV
+                </button>
+              </div>
+              {dashboard.recent_orders.length === 0 ? (
+                <p className="text-sm text-[#09226C]/65">No orders placed yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="text-xs uppercase text-[#09226C]/60 border-b border-[#09226C]/10">
+                      <tr>
+                        <th className="py-2 pr-4">Order #</th>
+                        <th className="py-2 pr-4">Customer</th>
+                        <th className="py-2 pr-4">Total</th>
+                        <th className="py-2 pr-4">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#09226C]/10">
+                      {dashboard.recent_orders.map((o) => (
+                        <tr key={o.id}>
+                          <td className="py-2.5 pr-4 font-bold">{o.order_number}</td>
+                          <td className="py-2.5 pr-4">{o.customer_name}</td>
+                          <td className="py-2.5 pr-4">{formatINR(o.total_amount)}</td>
+                          <td className="py-2.5 pr-4 uppercase text-xs font-bold">{o.order_status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-3xl border border-[#09226C]/10 p-6">
+              <div className="flex items-center gap-2 mb-4">
+                <AlertTriangle className="w-5 h-5 text-[#FEB50D]" />
+                <h2 className="font-display text-2xl text-[#09226C]">Low Stock Alerts (≤ 5 qty)</h2>
+              </div>
+              {!dashboard.low_stock?.length ? (
+                <p className="text-sm text-emerald-700 font-medium">All product variants are well stocked!</p>
+              ) : (
+                <div className="space-y-2 text-xs">
+                  {dashboard.low_stock.map((v) => (
+                    <div key={v.id} className="flex justify-between items-center p-2.5 rounded-xl bg-[#FFF9EB]">
+                      <span className="font-semibold">
+                        {v.product_name} ({v.color_name}, {v.size})
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 font-bold">
+                        {v.stock_qty} left
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-3xl border border-[#09226C]/10 p-6">
+              <h2 className="font-display text-2xl text-[#09226C] mb-4">Category Performance</h2>
+              {!dashboard.category_breakdown?.length ? (
+                <p className="text-sm text-[#09226C]/65">No active category data yet.</p>
+              ) : (
+                <div className="space-y-2.5 text-xs">
+                  {dashboard.category_breakdown.map((row) => (
+                    <div key={row.category} className="flex items-center justify-between p-2.5 rounded-xl bg-[#FFF9EB]/80 border border-[#09226C]/10">
+                      <span className="font-bold text-[#09226C]">{row.category || 'Uncategorized'}</span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white font-bold">
+                        {row.product_count} active
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. Products */}
+      {tab === 'products' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap justify-between items-center gap-3">
+            <h2 className="font-display text-2xl text-[#09226C]">
+              Catalogue ({filteredProducts.length} of {products.length})
+            </h2>
+            <button
+              type="button"
+              onClick={() => setEditingProduct({ ...EMPTY_PRODUCT })}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Add Product
+            </button>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-[#09226C]/10 p-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              value={productSearch}
+              onChange={(e) => setProductSearch(e.target.value)}
+              placeholder="Search by SKU, Product Name or Category..."
+              className="rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-[#FFFDF8]"
+            />
+            <select
+              value={productCategoryFilter}
+              onChange={(e) => setProductCategoryFilter(e.target.value)}
+              className="rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+            >
+              <option value="all">All Categories</option>
+              {[...new Set(products.map((p) => p.category).filter(Boolean))].map((catName) => (
+                <option key={catName} value={catName}>{catName}</option>
+              ))}
+            </select>
+            <select
+              value={productStatusFilter}
+              onChange={(e) => setProductStatusFilter(e.target.value)}
+              className="rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+            >
+              <option value="all">All Statuses</option>
+              <option value="active">Active (Visible)</option>
+              <option value="draft">Draft (Hidden)</option>
+            </select>
+          </div>
+
+          <div className="bg-white rounded-3xl border border-[#09226C]/10 overflow-x-auto">
+            <table className="w-full min-w-[780px] text-sm text-left">
+              <thead className="bg-[#FFF9EB] text-xs uppercase text-[#09226C]/70">
+                <tr>
+                  <th className="p-3.5">SKU</th>
+                  <th className="p-3.5">Product</th>
+                  <th className="p-3.5">Collection</th>
+                  <th className="p-3.5">Category</th>
+                  <th className="p-3.5">Price</th>
+                  <th className="p-3.5">Stock</th>
+                  <th className="p-3.5">Status</th>
+                  <th className="p-3.5">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#09226C]/10">
+                {filteredProducts.map((p) => (
+                  <tr key={p.id}>
+                    <td className="p-3.5 font-mono text-xs">{p.sku}</td>
+                    <td className="p-3.5 font-semibold">{p.name}</td>
+                    <td className="p-3.5 text-xs">{p.collection_name}</td>
+                    <td className="p-3.5 text-xs">{p.category}</td>
+                    <td className="p-3.5 font-bold">{formatINR(p.price)}</td>
+                    <td className="p-3.5">{p.total_stock}</td>
+                    <td className="p-3.5 uppercase text-xs font-bold">{p.status}</td>
+                    <td className="p-3.5 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingProduct({ ...p })}
+                        className="px-3 py-1 rounded-full bg-[#09226C] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProduct(p.id)}
+                        className="p-1.5 rounded-full text-red-600 hover:bg-red-50 cursor-pointer"
+                        aria-label="Delete product"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Product Modal (Portal renders cleanly above sticky Navbar) */}
+      {editingProduct &&
+        createPortal(
+          <div className="fixed inset-0 z-[999] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6">
+            <form
+              onSubmit={handleSaveProduct}
+              className="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-[#09226C]/15"
+            >
+              <div className="px-5 sm:px-7 py-4 border-b border-[#09226C]/10 flex items-center justify-between shrink-0 bg-white">
+                <h2 className="font-display text-2xl text-[#09226C]">
+                  {editingProduct.id ? 'Edit Product' : 'New Product'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct(null)}
+                  aria-label="Close modal"
+                  className="p-1.5 rounded-full hover:bg-[#FFF9EB] text-[#09226C] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-5 space-y-4 min-h-0">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">SKU *</label>
+                    <input
+                      required
+                      value={editingProduct.sku}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, sku: e.target.value })}
+                      placeholder="e.g. MOWS-TEE-09"
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 min-w-0">
+                    <label className="block text-xs font-bold mb-1">Product Name *</label>
+                    <input
+                      required
+                      value={editingProduct.name}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
+                      placeholder="e.g. MOWS Urban Crest Tee"
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Collection</label>
+                    <select
+                      value={editingProduct.collection_id || ''}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, collection_id: Number(e.target.value) })}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm bg-white"
+                    >
+                      {collections.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Category *</label>
+                    <input
+                      required
+                      list="mows-category-suggestions"
+                      value={editingProduct.category}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, category: e.target.value })}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                    />
+                    <datalist id="mows-category-suggestions">
+                      {categories.map((cat) => (
+                        <option key={cat.id} value={cat.name} />
+                      ))}
+                      <option value="Oversized T-Shirts" />
+                      <option value="Graphic T-Shirts" />
+                      <option value="Cargo Pants" />
+                      <option value="Joggers" />
+                      <option value="Shorts" />
+                      <option value="Co-ordinated Sets" />
+                      <option value="Hoodies" />
+                    </datalist>
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Selling Price (₹) *</label>
+                    <input
+                      required
+                      type="number"
+                      value={editingProduct.price}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, price: e.target.value })}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">
+                      Original / MRP (₹)
+                      {Number(editingProduct.compare_at_price) > Number(editingProduct.price) && (
+                        <span className="ml-1.5 px-2 py-0.5 rounded-full bg-[#09226C] text-white text-[10px]">
+                          -{Math.round(((Number(editingProduct.compare_at_price) - Number(editingProduct.price)) / Number(editingProduct.compare_at_price)) * 100)}% OFF
+                        </span>
+                      )}
+                    </label>
+                    <input
+                      type="number"
+                      value={editingProduct.compare_at_price || ''}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, compare_at_price: e.target.value })}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 text-xs font-bold">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={!!editingProduct.is_new_arrival}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, is_new_arrival: e.target.checked })}
+                      className="accent-[#09226C]"
+                    />
+                    New Arrival
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={!!editingProduct.is_featured}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, is_featured: e.target.checked })}
+                      className="accent-[#09226C]"
+                    />
+                    Featured Style
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={!!editingProduct.is_best_seller}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, is_best_seller: e.target.checked })}
+                      className="accent-[#09226C]"
+                    />
+                    Best Seller
+                  </label>
+                  <select
+                    value={editingProduct.status}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, status: e.target.value })}
+                    className="rounded-lg border border-[#09226C]/20 px-2.5 py-1 bg-white"
+                  >
+                    <option value="active">Active (Visible)</option>
+                    <option value="draft">Draft (Hidden)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold mb-1">Short Card Tagline</label>
+                  <input
+                    value={editingProduct.short_description || ''}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, short_description: e.target.value })}
+                    placeholder="e.g. Oversized drop-shoulder Korean streetwear tee"
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold mb-1">Description</label>
+                  <textarea
+                    rows={3}
+                    value={editingProduct.description || ''}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, description: e.target.value })}
+                    placeholder="Soft cotton jersey, Korean oversized drop-shoulder fit..."
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Fabric Composition</label>
+                    <input
+                      value={editingProduct.fabric_composition || ''}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, fabric_composition: e.target.value })}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">GSM</label>
+                    <input
+                      value={editingProduct.gsm || ''}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, gsm: e.target.value })}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Fit Type</label>
+                    <input
+                      value={editingProduct.fit_type || ''}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, fit_type: e.target.value })}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Neck Style</label>
+                    <input
+                      value={editingProduct.neck_style || ''}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, neck_style: e.target.value })}
+                      placeholder="e.g. Ribbed Crew Neck"
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Sleeve Type</label>
+                    <input
+                      value={editingProduct.sleeve_type || ''}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, sleeve_type: e.target.value })}
+                      placeholder="e.g. Drop Shoulder Half Sleeve"
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Print Technique</label>
+                    <input
+                      value={editingProduct.print_technique || ''}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, print_technique: e.target.value })}
+                      placeholder="e.g. High-Density Screen Print"
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Age Range</label>
+                    <input
+                      value={editingProduct.age_range || ''}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, age_range: e.target.value })}
+                      placeholder="4–15 Years"
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Weight (grams)</label>
+                    <input
+                      type="number"
+                      value={editingProduct.weight_grams || ''}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, weight_grams: Number(e.target.value) || 0 })}
+                      placeholder="220"
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Care Instructions</label>
+                    <input
+                      value={editingProduct.care_instructions || ''}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, care_instructions: e.target.value })}
+                      placeholder="Machine wash cold inside out"
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                    />
+                  </div>
+                </div>
+
+                {/* Multi-Image Gallery */}
+                <div className="space-y-2.5 pt-2 border-t border-[#09226C]/10">
+                  <div className="flex flex-wrap justify-between items-center gap-2">
+                    <div>
+                      <span className="text-xs font-bold uppercase block">Product Photos (Front / Back / Detail / Model)</span>
+                      <span className="text-[11px] text-[#09226C]/60">Suggested: 1000 × 1000 px (1:1 square) · Multiple photos cycle with zoom when hovered</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          images: [
+                            ...(editingProduct.images || []),
+                            { image_url: '', view_type: 'back', alt_text: editingProduct.name },
+                          ],
+                        })
+                      }
+                      className="text-xs font-bold text-[#09226C] underline cursor-pointer"
+                    >
+                      + Add Photo
+                    </button>
+                  </div>
+                  {(editingProduct.images || []).map((img, idx) => (
+                    <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 rounded-xl bg-[#FFF9EB]/50 border border-[#09226C]/10">
+                      <select
+                        value={img.view_type || 'front'}
+                        onChange={(e) => {
+                          const next = [...editingProduct.images];
+                          next[idx] = { ...img, view_type: e.target.value };
+                          setEditingProduct({ ...editingProduct, images: next });
+                        }}
+                        className="sm:col-span-2 rounded-lg border border-[#09226C]/20 px-2 py-1.5 text-xs bg-white"
+                      >
+                        {['front', 'back', 'side', 'detail', 'model', 'lifestyle'].map((vt) => (
+                          <option key={vt} value={vt}>{vt}</option>
+                        ))}
+                      </select>
+                      <input
+                        placeholder="Image URL"
+                        value={img.image_url || ''}
+                        onChange={(e) => {
+                          const next = [...editingProduct.images];
+                          next[idx] = { ...img, image_url: e.target.value };
+                          setEditingProduct({ ...editingProduct, images: next });
+                        }}
+                        className="sm:col-span-6 min-w-0 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+                      />
+                      <div className="sm:col-span-4 flex items-center justify-between sm:justify-end gap-2">
+                        <label className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer">
+                          <Upload className="w-3.5 h-3.5" /> Upload
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) =>
+                              handleUploadImage(e.target.files?.[0], 'products', (url) => {
+                                const next = [...editingProduct.images];
+                                next[idx] = { ...img, image_url: url };
+                                setEditingProduct({ ...editingProduct, images: next });
+                              })
+                            }
+                          />
+                        </label>
+                        {editingProduct.images.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                images: editingProduct.images.filter((_, i) => i !== idx),
+                              })
+                            }
+                            className="text-xs text-red-600 font-bold cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Variants */}
+                <div className="space-y-2.5 pt-2 border-t border-[#09226C]/10">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-bold uppercase">Size &amp; Colour Variants</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          variants: [
+                            ...(editingProduct.variants || []),
+                            { sku: '', color_name: 'Royal Navy', color_hex: '#09226C', size: '10-11Y', stock_qty: 10 },
+                          ],
+                        })
+                      }
+                      className="text-xs font-bold text-[#09226C] underline cursor-pointer"
+                    >
+                      + Add Variant
+                    </button>
+                  </div>
+                  {(editingProduct.variants || []).map((v, idx) => (
+                    <div key={idx} className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-[#FFF9EB]/60 border border-[#09226C]/10">
+                      <input
+                        placeholder="Colour (e.g. Royal Navy)"
+                        value={v.color_name}
+                        onChange={(e) => {
+                          const next = [...editingProduct.variants];
+                          next[idx] = { ...v, color_name: e.target.value };
+                          setEditingProduct({ ...editingProduct, variants: next });
+                        }}
+                        className="col-span-2 sm:col-span-4 min-w-0 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+                      />
+                      <input
+                        type="color"
+                        value={v.color_hex}
+                        onChange={(e) => {
+                          const next = [...editingProduct.variants];
+                          next[idx] = { ...v, color_hex: e.target.value };
+                          setEditingProduct({ ...editingProduct, variants: next });
+                        }}
+                        className="sm:col-span-2 h-8 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
+                      />
+                      <input
+                        placeholder="Size (e.g. 6-7Y)"
+                        value={v.size}
+                        onChange={(e) => {
+                          const next = [...editingProduct.variants];
+                          next[idx] = { ...v, size: e.target.value };
+                          setEditingProduct({ ...editingProduct, variants: next });
+                        }}
+                        className="sm:col-span-3 min-w-0 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+                      />
+                      <input
+                        type="number"
+                        placeholder="Stock"
+                        value={v.stock_qty}
+                        onChange={(e) => {
+                          const next = [...editingProduct.variants];
+                          next[idx] = { ...v, stock_qty: Number(e.target.value) };
+                          setEditingProduct({ ...editingProduct, variants: next });
+                        }}
+                        className="sm:col-span-2 min-w-0 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = editingProduct.variants.filter((_, i) => i !== idx);
+                          setEditingProduct({ ...editingProduct, variants: next });
+                        }}
+                        className="sm:col-span-1 text-xs text-red-600 font-bold text-right sm:text-center cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="px-5 sm:px-7 py-4 border-t border-[#09226C]/10 flex justify-end gap-3 shrink-0 bg-[#FFF9EB]/60">
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct(null)}
+                  className="px-5 py-2.5 rounded-full border border-[#09226C]/25 bg-white text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
+                >
+                  Save Product
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* 3. Categories Tab (New!) */}
+      {tab === 'categories' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap justify-between items-center gap-3">
+            <div>
+              <h2 className="font-display text-2xl text-[#09226C]">Shop Categories ({categories.length})</h2>
+              <p className="text-xs text-[#09226C]/70">
+                Add new clothing categories with custom photos, card colours, and dynamic destination links. Card hover cycles through available products in that category.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditingCategory({ ...EMPTY_CATEGORY, sort_order: categories.length + 1 })}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Add New Category
+            </button>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {categories.map((cat) => (
+              <div
+                key={cat.id}
+                className="rounded-3xl border border-[#09226C]/10 p-4 space-y-3 bg-white shadow-2xs"
+              >
+                <div
+                  className="aspect-[4/3] rounded-2xl overflow-hidden p-2 flex items-center justify-center"
+                  style={{ backgroundColor: cat.bg_color || '#EAF1FB' }}
+                >
+                  <img
+                    src={cat.image_url || '/assets/categories/tshirts.jpg'}
+                    alt={cat.name}
+                    className="w-full h-full object-cover object-top rounded-xl"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-xl text-[#09226C]">{cat.name}</h3>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${cat.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'}`}>
+                      {cat.is_active ? 'Active' : 'Hidden'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#09226C]/70">{cat.tagline}</p>
+                  <p className="text-[11px] font-mono text-[#09226C]/60 mt-1 truncate">{cat.link_url}</p>
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setEditingCategory({ ...cat })}
+                    className="flex-1 py-1.5 rounded-full bg-[#09226C] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Edit &amp; Banners
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCategory(cat.id)}
+                    className="px-3 py-1.5 rounded-full text-red-600 border border-red-200 text-xs font-bold cursor-pointer"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Category Modal */}
+      {editingCategory &&
+        createPortal(
+          <div className="fixed inset-0 z-[999] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6">
+            <form
+              onSubmit={handleSaveCategory}
+              className="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-[#09226C]/15"
+            >
+              <div className="px-5 sm:px-7 py-4 border-b border-[#09226C]/10 flex items-center justify-between shrink-0 bg-white">
+                <h2 className="font-display text-2xl text-[#09226C]">
+                  {editingCategory.id ? 'Edit Category' : 'Add New Category'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setEditingCategory(null)}
+                  aria-label="Close modal"
+                  className="p-1.5 rounded-full hover:bg-[#FFF9EB] text-[#09226C] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-5 space-y-4 min-h-0">
+                <div>
+                  <label className="block text-xs font-bold mb-1">Category Name *</label>
+                  <input
+                    required
+                    value={editingCategory.name}
+                    onChange={(e) => setEditingCategory({ ...editingCategory, name: e.target.value })}
+                    placeholder="e.g. Ethnic Wear, Caps & Accessories"
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Short Tagline</label>
+                  <input
+                    value={editingCategory.tagline || ''}
+                    onChange={(e) => setEditingCategory({ ...editingCategory, tagline: e.target.value })}
+                    placeholder="e.g. Trendy everyday picks"
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">
+                    Category Card Photo{' '}
+                    <span className="font-normal text-[#09226C]/60">(Suggested: 800 × 600 px · 4:3 card, auto-optimized)</span>
+                  </label>
+                  <div className="flex flex-wrap sm:flex-nowrap gap-2">
+                    <input
+                      value={editingCategory.image_url || ''}
+                      onChange={(e) => setEditingCategory({ ...editingCategory, image_url: e.target.value })}
+                      className="flex-1 min-w-[180px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                    />
+                    <label className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer shrink-0">
+                      <Upload className="w-3.5 h-3.5" /> Upload
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleUploadImage(e.target.files?.[0], 'categories', (url) =>
+                            setEditingCategory((prev) => ({ ...prev, image_url: url }))
+                          )
+                        }
+                      />
+                    </label>
+                  </div>
+                </div>
+                <BannerCarouselEditor
+                  label="Category Page Carousel Banners"
+                  slidesJson={editingCategory.banner_images_json}
+                  fallbackSingle={editingCategory.banner_image_url}
+                  onChange={(json, firstUrl) => {
+                    setEditingCategory((prev) => ({
+                      ...prev,
+                      banner_images_json: json,
+                      banner_image_url: firstUrl || '',
+                    }));
+                  }}
+                  onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
+                />
+                <DynamicLinkField
+                  label="Category Click Link"
+                  value={editingCategory.link_url}
+                  categories={categories}
+                  collections={collections}
+                  onChange={(val) => setEditingCategory({ ...editingCategory, link_url: val })}
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold mb-1">Card BG Colour</label>
+                    <input
+                      type="color"
+                      value={editingCategory.bg_color || '#EAF1FB'}
+                      onChange={(e) => setEditingCategory({ ...editingCategory, bg_color: e.target.value })}
+                      className="h-9 w-full rounded-lg border border-[#09226C]/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold mb-1">Sort Order</label>
+                    <input
+                      type="number"
+                      value={editingCategory.sort_order ?? 0}
+                      onChange={(e) => setEditingCategory({ ...editingCategory, sort_order: Number(e.target.value) })}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold mb-1">Status</label>
+                    <select
+                      value={editingCategory.is_active ? '1' : '0'}
+                      onChange={(e) => setEditingCategory({ ...editingCategory, is_active: Number(e.target.value) })}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-2 py-2 text-sm bg-white"
+                    >
+                      <option value="1">Active</option>
+                      <option value="0">Hidden</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div className="px-5 sm:px-7 py-4 border-t border-[#09226C]/10 flex justify-end gap-2 shrink-0 bg-[#FFF9EB]/60">
+                <button
+                  type="button"
+                  onClick={() => setEditingCategory(null)}
+                  className="px-5 py-2 rounded-full border border-[#09226C]/25 bg-white text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2 rounded-full bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
+                >
+                  Save Category
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* 4. Collections (Shop by Style) Tab (New!) */}
+      {tab === 'collections' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap justify-between items-center gap-3">
+            <div>
+              <h2 className="font-display text-2xl text-[#09226C]">Style Collections ({collections.length})</h2>
+              <p className="text-xs text-[#09226C]/70">
+                Create or update MOWS style universes (like MINI REBELS, COOL CREW, MINI MOODS) with custom model photos. Card hover cycles across available products in each style.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditingCollection({ ...EMPTY_COLLECTION, sort_order: collections.length + 1 })}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Add Style Collection
+            </button>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            {collections.map((col) => (
+              <div
+                key={col.id}
+                className="rounded-3xl border border-[#09226C]/10 p-3.5 space-y-3 bg-white shadow-2xs"
+              >
+                <div
+                  className="aspect-square rounded-2xl overflow-hidden p-1.5"
+                  style={{ backgroundColor: col.bg_color || '#FFF4D6' }}
+                >
+                  <img
+                    src={col.image_url || '/assets/collections/mini-rebels.jpg'}
+                    alt={col.name}
+                    className="w-full h-full object-cover object-top rounded-xl"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between gap-1">
+                    <h3 className="font-display text-lg text-[#09226C] truncate">{col.name}</h3>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${col.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'}`}>
+                      {col.is_active ? 'Active' : 'Hidden'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#09226C]/70 line-clamp-1">{col.tagline}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingCollection({ ...col })}
+                    className="flex-1 py-1.5 rounded-full bg-[#09226C] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCollection(col.id)}
+                    className="px-2.5 py-1.5 rounded-full text-red-600 border border-red-200 text-xs font-bold cursor-pointer"
+                  >
+                    Del
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Collection Modal */}
+      {editingCollection &&
+        createPortal(
+          <div className="fixed inset-0 z-[999] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6">
+            <form
+              onSubmit={handleSaveCollection}
+              className="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-[#09226C]/15"
+            >
+              <div className="px-5 sm:px-7 py-4 border-b border-[#09226C]/10 flex items-center justify-between shrink-0 bg-white">
+                <h2 className="font-display text-2xl text-[#09226C]">
+                  {editingCollection.id ? 'Edit Collection' : 'New Style Collection'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setEditingCollection(null)}
+                  aria-label="Close modal"
+                  className="p-1.5 rounded-full hover:bg-[#FFF9EB] text-[#09226C] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-5 space-y-4 min-h-0">
+                <div>
+                  <label className="block text-xs font-bold mb-1">Collection Name *</label>
+                  <input
+                    required
+                    value={editingCollection.name}
+                    onChange={(e) => setEditingCollection({ ...editingCollection, name: e.target.value })}
+                    placeholder="e.g. COOL CREW"
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Tagline *</label>
+                  <input
+                    required
+                    value={editingCollection.tagline}
+                    onChange={(e) => setEditingCollection({ ...editingCollection, tagline: e.target.value })}
+                    placeholder="e.g. Cozy hoodies & street layers"
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Description</label>
+                  <textarea
+                    rows={2}
+                    value={editingCollection.description || ''}
+                    onChange={(e) => setEditingCollection({ ...editingCollection, description: e.target.value })}
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">
+                    Collection Card Photo{' '}
+                    <span className="font-normal text-[#09226C]/60">(Suggested: 800 × 800 px · 1:1 square, auto-optimized)</span>
+                  </label>
+                  <div className="flex flex-wrap sm:flex-nowrap gap-2">
+                    <input
+                      value={editingCollection.image_url || ''}
+                      onChange={(e) => setEditingCollection({ ...editingCollection, image_url: e.target.value })}
+                      className="flex-1 min-w-[180px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                    />
+                    <label className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer shrink-0">
+                      <Upload className="w-3.5 h-3.5" /> Upload
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleUploadImage(e.target.files?.[0], 'collections', (url) =>
+                            setEditingCollection((prev) => ({ ...prev, image_url: url }))
+                          )
+                        }
+                      />
+                    </label>
+                  </div>
+                </div>
+                <BannerCarouselEditor
+                  label="Collection Page Carousel Banners"
+                  slidesJson={editingCollection.banner_images_json}
+                  fallbackSingle={editingCollection.banner_image_url}
+                  onChange={(json, firstUrl) => {
+                    setEditingCollection((prev) => ({
+                      ...prev,
+                      banner_images_json: json,
+                      banner_image_url: firstUrl || '',
+                    }));
+                  }}
+                  onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
+                />
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold mb-1">Card BG</label>
+                    <input
+                      type="color"
+                      value={editingCollection.bg_color || '#FFF4D6'}
+                      onChange={(e) => setEditingCollection({ ...editingCollection, bg_color: e.target.value })}
+                      className="h-9 w-full rounded-lg border border-[#09226C]/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold mb-1">Accent</label>
+                    <input
+                      type="color"
+                      value={editingCollection.accent_color || '#09226C'}
+                      onChange={(e) => setEditingCollection({ ...editingCollection, accent_color: e.target.value })}
+                      className="h-9 w-full rounded-lg border border-[#09226C]/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold mb-1">Order</label>
+                    <input
+                      type="number"
+                      value={editingCollection.sort_order ?? 0}
+                      onChange={(e) => setEditingCollection({ ...editingCollection, sort_order: Number(e.target.value) })}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-2 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold mb-1">Status</label>
+                    <select
+                      value={editingCollection.is_active ? '1' : '0'}
+                      onChange={(e) => setEditingCollection({ ...editingCollection, is_active: Number(e.target.value) })}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-2 py-2 text-xs bg-white"
+                    >
+                      <option value="1">Active</option>
+                      <option value="0">Hidden</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div className="px-5 sm:px-7 py-4 border-t border-[#09226C]/10 flex justify-end gap-2 shrink-0 bg-[#FFF9EB]/60">
+                <button
+                  type="button"
+                  onClick={() => setEditingCollection(null)}
+                  className="px-5 py-2 rounded-full border border-[#09226C]/25 bg-white text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2 rounded-full bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
+                >
+                  Save Collection
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* 5. Orders & Fulfilment */}
+      {tab === 'orders' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-2xl text-[#09226C]">Orders ({filteredOrders.length})</h2>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {['all', 'placed', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'].map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setOrderFilter(st)}
+                  className={`px-3 py-1 rounded-full text-xs font-bold uppercase cursor-pointer ${
+                    orderFilter === st ? 'bg-[#09226C] text-white' : 'bg-white border border-[#09226C]/15 text-[#09226C]'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={handleExportOrdersCsv}
+                className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> Export CSV
+              </button>
+            </div>
+          </div>
+
+          {filteredOrders.length === 0 ? (
+            <div className="bg-white rounded-3xl p-8 text-center text-sm text-[#09226C]/70">
+              No orders in this filter.
+            </div>
+          ) : (
+            filteredOrders.map((o) => (
+              <div key={o.id} className="bg-white rounded-3xl border border-[#09226C]/10 p-5 space-y-3">
+                <div className="flex flex-wrap justify-between items-start gap-3">
+                  <div>
+                    <span className="font-bold text-base text-[#09226C]">{o.order_number}</span>
+                    <span className="text-xs text-[#09226C]/65 ml-3">
+                      {o.customer_name} · {o.customer_phone} · {o.customer_email}
+                    </span>
+                    <p className="text-xs text-[#09226C]/70 mt-0.5">
+                      {o.shipping_address}, {o.city}, {o.state} - {o.pincode}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-base">{formatINR(o.total_amount)}</span>
+                    <select
+                      value={o.payment_status}
+                      onChange={(e) => handleUpdateOrder(o.id, { payment_status: e.target.value })}
+                      className="rounded-full border border-[#09226C]/25 px-3 py-1 text-xs font-bold bg-[#FFF9EB]"
+                    >
+                      {['pending', 'cod_pending', 'paid', 'failed', 'refunded'].map((pst) => (
+                        <option key={pst} value={pst}>Pay: {pst}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={o.order_status}
+                      onChange={(e) => handleUpdateOrder(o.id, { order_status: e.target.value })}
+                      className="rounded-full border border-[#09226C]/25 px-3 py-1 text-xs font-bold bg-white"
+                    >
+                      {['placed', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'].map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
+                    {o.payment_status !== 'refunded' && o.order_status !== 'cancelled' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await apiRequest(`/admin/orders/${o.id}/refund`, {
+                              method: 'POST',
+                              body: JSON.stringify({ reason: 'Admin cancelled & refunded order' }),
+                            });
+                            await loadAll();
+                            showToast(`Order ${o.order_number} cancelled & stock restored.`);
+                          } catch (err) {
+                            setError(err.message);
+                          }
+                        }}
+                        className="px-3 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 text-xs font-bold hover:bg-red-100 cursor-pointer"
+                      >
+                        {o.payment_status === 'paid' ? 'Cancel & Refund' : 'Cancel Order'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Courier & Tracking Quick Edit */}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <input
+                    defaultValue={o.courier_name || ''}
+                    placeholder="Courier (e.g. Delhivery / Bluedart)"
+                    onBlur={(e) => {
+                      if (e.target.value !== (o.courier_name || '')) {
+                        handleUpdateOrder(o.id, { courier_name: e.target.value });
+                      }
+                    }}
+                    className="rounded-xl border border-[#09226C]/20 px-3 py-1.5"
+                  />
+                  <input
+                    defaultValue={o.tracking_number || ''}
+                    placeholder="Tracking Number"
+                    onBlur={(e) => {
+                      if (e.target.value !== (o.tracking_number || '')) {
+                        handleUpdateOrder(o.id, { tracking_number: e.target.value });
+                      }
+                    }}
+                    className="rounded-xl border border-[#09226C]/20 px-3 py-1.5"
+                  />
+                </div>
+
+                <div className="text-xs text-[#09226C]/75 flex flex-wrap gap-2">
+                  {o.items?.map((i) => (
+                    <span key={i.id} className="px-2.5 py-1 rounded-full bg-[#FFF9EB]">
+                      {i.product_name} ({i.color_name}, {i.size}) × {i.quantity}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* 6. Banners, Theme & Dynamic Links */}
+      {tab === 'settings' && (
+        <>
+        <form onSubmit={handleSaveSettings} className="bg-white rounded-3xl border border-[#09226C]/10 p-6 sm:p-8 space-y-8">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#09226C]/10 pb-3">
+              <div>
+                <h2 className="font-display text-2xl text-[#09226C]">
+                  Hero &amp; Promotional Campaign Banners ({banners.filter((b) => b.enabled !== false).length}/5 Active)
+                </h2>
+                <p className="text-xs text-[#09226C]/65">
+                  Supports up to 5 slides. If you enable 2, only 2 display. Leave link blank for display-only banners.{' '}
+                  <span className="font-semibold text-[#09226C]">Suggested: {SUGGESTED_MEDIA.HERO_CAROUSEL}</span> — any uploaded size auto-optimizes cleanly.
+                </p>
+              </div>
+              {banners.length < 5 && (
+                <button
+                  type="button"
+                  onClick={addBanner}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> Add Banner Slide ({banners.length}/5)
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-5">
+              {banners.map((banner, idx) => (
+                <div
+                  key={banner.id || idx}
+                  className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
+                    banner.enabled !== false ? 'border-[#09226C]/20 bg-[#FFFDF8]' : 'border-gray-200 bg-gray-50 opacity-75'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-xs font-bold">
+                        Slide {idx + 1}
+                      </span>
+                      <input
+                        value={banner.title || ''}
+                        onChange={(e) => updateBanner(idx, { title: e.target.value })}
+                        placeholder="Banner Name (e.g. Year-End Sale)"
+                        className="font-bold text-sm text-[#09226C] bg-transparent border-b border-[#09226C]/20 focus:outline-none px-1"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#09226C]/20 font-bold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={banner.enabled !== false}
+                          onChange={(e) => updateBanner(idx, { enabled: e.target.checked })}
+                          className="accent-[#09226C]"
+                        />
+                        {banner.enabled !== false ? 'Active' : 'Hidden'}
+                      </label>
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBanners((prev) => {
+                              const next = [...prev];
+                              [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                              return next;
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-full border border-[#09226C]/20 font-bold"
+                        >
+                          ↑ Move Up
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setBanners((prev) => prev.filter((_, i) => i !== idx))}
+                        className="px-2.5 py-1 rounded-full text-red-600 border border-red-200 font-bold cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold mb-1">Banner Style Mode</label>
+                      <select
+                        value={banner.mode || 'split'}
+                        onChange={(e) => updateBanner(idx, { mode: e.target.value })}
+                        className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+                      >
+                        <option value="split">Split Text + Photo Overlay</option>
+                        <option value="full_banner">Full Banner Image (Complete Artwork)</option>
+                      </select>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold mb-1">
+                        Banner Photo / Artwork{' '}
+                        <span className="font-normal text-[#09226C]/60">
+                          (Suggested: {SUGGESTED_MEDIA.HERO_CAROUSEL} · Auto-optimized)
+                        </span>
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          value={banner.image || ''}
+                          onChange={(e) => updateBanner(idx, { image: e.target.value })}
+                          className="flex-1 min-w-[180px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                        />
+                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer">
+                          <Upload className="w-3.5 h-3.5" /> Upload
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) =>
+                              handleUploadImage(e.target.files?.[0], 'banners', (url) =>
+                                updateBanner(idx, { image: url })
+                              )
+                            }
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold mb-1">Background Colour</label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={banner.bg_color || '#FDF7EB'}
+                          onChange={(e) => updateBanner(idx, { bg_color: e.target.value })}
+                          className="h-9 w-11 rounded-lg border border-[#09226C]/20 cursor-pointer"
+                        />
+                        <input
+                          value={banner.bg_color || '#FDF7EB'}
+                          onChange={(e) => updateBanner(idx, { bg_color: e.target.value })}
+                          className="flex-1 rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    <DynamicLinkField
+                      label="Primary Button / Banner Click Link"
+                      value={banner.primary_btn_link}
+                      categories={categories}
+                      collections={collections}
+                      onChange={(val) => updateBanner(idx, { primary_btn_link: val })}
+                    />
+
+                    <DynamicLinkField
+                      label="Secondary Button Link (Explore Collections)"
+                      value={banner.secondary_btn_link}
+                      categories={categories}
+                      collections={collections}
+                      onChange={(val) => updateBanner(idx, { secondary_btn_link: val })}
+                    />
+
+                    <OfferProductsPicker
+                      banner={banner}
+                      products={products}
+                      categories={categories}
+                      onUpdateBanner={(patch) => updateBanner(idx, patch)}
+                    />
+
+                    {banner.mode === 'full_banner' ? (
+                      <>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Banner Image Display Fit</label>
+                          <select
+                            value={banner.fit_mode || 'contain'}
+                            onChange={(e) => updateBanner(idx, { fit_mode: e.target.value })}
+                            className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+                          >
+                            <option value="contain">Auto Smart Fit (Show Complete Artwork · No Crop)</option>
+                            <option value="cover">Fill Full Width (Edge-to-Edge Cover)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Floating Shop Button on Banner</label>
+                          <select
+                            value={banner.show_overlay_btn ? '1' : '0'}
+                            onChange={(e) => updateBanner(idx, { show_overlay_btn: e.target.value === '1' })}
+                            className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+                          >
+                            <option value="0">Banner Already Has Button / Whole Image Clickable</option>
+                            <option value="1">Show Floating Shop Now Button on Banner</option>
+                          </select>
+                        </div>
+                        {banner.show_overlay_btn && (
+                          <>
+                            <div>
+                              <label className="block text-xs font-bold mb-1">Overlay Button Text</label>
+                              <input
+                                value={banner.primary_btn_text || 'Shop Now'}
+                                onChange={(e) => updateBanner(idx, { primary_btn_text: e.target.value })}
+                                className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-bold mb-1">Overlay Button Position</label>
+                              <select
+                                value={banner.overlay_btn_position || 'bottom-center'}
+                                onChange={(e) => updateBanner(idx, { overlay_btn_position: e.target.value })}
+                                className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+                              >
+                                <option value="bottom-center">Bottom Center (In-Between)</option>
+                                <option value="center">Exact Center</option>
+                                <option value="bottom-left">Bottom Left</option>
+                                <option value="bottom-right">Bottom Right</option>
+                              </select>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-xs font-bold mb-1">Btn Colour</label>
+                                <input
+                                  type="color"
+                                  value={banner.primary_btn_bg || '#09226C'}
+                                  onChange={(e) => updateBanner(idx, { primary_btn_bg: e.target.value })}
+                                  className="h-9 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-xs font-bold mb-1">Btn Text</label>
+                                <input
+                                  type="color"
+                                  value={banner.primary_btn_text_color || '#FFFFFF'}
+                                  onChange={(e) => updateBanner(idx, { primary_btn_text_color: e.target.value })}
+                                  className="h-9 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
+                                />
+                              </div>
+                            </div>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Headline Line 1 (Navy)</label>
+                          <input
+                            value={banner.headline_top || ''}
+                            onChange={(e) => updateBanner(idx, { headline_top: e.target.value })}
+                            className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Headline Line 2 (Yellow)</label>
+                          <input
+                            value={banner.headline_accent || ''}
+                            onChange={(e) => updateBanner(idx, { headline_accent: e.target.value })}
+                            className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Show Hero Logo</label>
+                          <select
+                            value={banner.show_logo !== false ? '1' : '0'}
+                            onChange={(e) => updateBanner(idx, { show_logo: e.target.value === '1' })}
+                            className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+                          >
+                            <option value="1">Yes — Show MOWS Logo</option>
+                            <option value="0">No — Hide Logo</option>
+                          </select>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-xs font-bold mb-1">Supporting Text</label>
+                          <input
+                            value={banner.subtext || ''}
+                            onChange={(e) => updateBanner(idx, { subtext: e.target.value })}
+                            className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Primary Button Text</label>
+                          <input
+                            value={banner.primary_btn_text || ''}
+                            onChange={(e) => updateBanner(idx, { primary_btn_text: e.target.value })}
+                            className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Secondary Button Text</label>
+                          <input
+                            value={banner.secondary_btn_text || ''}
+                            onChange={(e) => updateBanner(idx, { secondary_btn_text: e.target.value })}
+                            placeholder="e.g. Explore Collections"
+                            className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-xs font-bold mb-1">Btn Colour</label>
+                            <input
+                              type="color"
+                              value={banner.primary_btn_bg || '#09226C'}
+                              onChange={(e) => updateBanner(idx, { primary_btn_bg: e.target.value })}
+                              className="h-9 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold mb-1">Btn Text</label>
+                            <input
+                              type="color"
+                              value={banner.primary_btn_text_color || '#FFFFFF'}
+                              onChange={(e) => updateBanner(idx, { primary_btn_text_color: e.target.value })}
+                              className="h-9 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
+                            />
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {banners.length === 0 && (
+                <div className="rounded-2xl border border-dashed border-[#09226C]/25 bg-[#FFFDF8] p-6 text-center text-xs text-[#09226C]/70">
+                  No hero slides added. The top Hero banner is hidden on the homepage until you add a slide above.
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#09226C]/10 pb-3">
+              <div>
+                <h2 className="font-display text-2xl text-[#09226C]">
+                  Middle Promotional Carousel (Below Shop by Category · {midBanners.filter((b) => b.enabled !== false).length}/3 Active)
+                </h2>
+                <p className="text-xs text-[#09226C]/65">
+                  Controls the wide promotional banner carousel shown right below Shop by Category (up to 3 slides). Toggle off below or uncheck all slides to completely hide this section.{' '}
+                  <span className="font-semibold text-[#09226C]">Suggested: {SUGGESTED_MEDIA.MID_CAROUSEL}</span> — any uploaded size auto-optimizes cleanly.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-[#09226C]/20 bg-[#FFF9EB] text-xs font-bold text-[#09226C] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.show_mid_banner !== '0'}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        show_mid_banner: e.target.checked ? '1' : '0',
+                      })
+                    }
+                    className="accent-[#09226C]"
+                  />
+                  {settingsForm.show_mid_banner !== '0' ? 'Section Visible on Homepage' : 'Section Disabled (Hidden)'}
+                </label>
+                {midBanners.length < 3 && (
+                  <button
+                    type="button"
+                    onClick={addMidBanner}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" /> Add Middle Slide ({midBanners.length}/3)
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {midBanners.map((mb, idx) => (
+                <div
+                  key={mb.id || idx}
+                  className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
+                    mb.enabled !== false ? 'border-[#09226C]/20 bg-[#FFFDF8]' : 'border-gray-200 bg-gray-50 opacity-75'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-xs font-bold">
+                        Mid Slide {idx + 1}
+                      </span>
+                      <input
+                        value={mb.title || ''}
+                        onChange={(e) => updateMidBanner(idx, { title: e.target.value })}
+                        placeholder="Banner Title (e.g. Mega Sale 50% Off)"
+                        className="font-bold text-sm text-[#09226C] bg-transparent border-b border-[#09226C]/20 focus:outline-none px-1"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#09226C]/20 font-bold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={mb.enabled !== false}
+                          onChange={(e) => updateMidBanner(idx, { enabled: e.target.checked })}
+                          className="accent-[#09226C]"
+                        />
+                        {mb.enabled !== false ? 'Active' : 'Hidden'}
+                      </label>
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMidBanners((prev) => {
+                              const next = [...prev];
+                              [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                              return next;
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-full border border-[#09226C]/20 font-bold"
+                        >
+                          ↑ Move Up
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setMidBanners((prev) => prev.filter((_, i) => i !== idx))}
+                        className="px-2.5 py-1 rounded-full text-red-600 border border-red-200 font-bold cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold mb-1">
+                        Middle Banner Artwork{' '}
+                        <span className="font-normal text-[#09226C]/60">
+                          (Suggested: {SUGGESTED_MEDIA.MID_CAROUSEL} · Auto-optimized)
+                        </span>
+                      </label>
+                      <div className="flex flex-wrap gap-2 items-center">
+                        {mb.image && (
+                          <img
+                            src={mb.image}
+                            alt={mb.title}
+                            className="w-24 h-10 rounded-lg object-contain border border-[#09226C]/15 bg-[#FFF9EB] shrink-0"
+                          />
+                        )}
+                        <input
+                          value={mb.image || ''}
+                          onChange={(e) => updateMidBanner(idx, { image: e.target.value })}
+                          className="flex-1 min-w-[160px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+                        />
+                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer shrink-0">
+                          <Upload className="w-3.5 h-3.5" /> Upload
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) =>
+                              handleUploadImage(e.target.files?.[0], 'banners', (url) =>
+                                updateMidBanner(idx, { image: url })
+                              )
+                            }
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold mb-1">Banner Image Display Fit</label>
+                      <select
+                        value={mb.fit_mode || 'contain'}
+                        onChange={(e) => updateMidBanner(idx, { fit_mode: e.target.value })}
+                        className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+                      >
+                        <option value="contain">Auto Smart Fit (Show Complete Artwork · No Crop)</option>
+                        <option value="cover">Fill Full Width (Edge-to-Edge Cover)</option>
+                      </select>
+                    </div>
+
+                    <DynamicLinkField
+                      label="Banner Click Link"
+                      value={mb.primary_btn_link}
+                      categories={categories}
+                      collections={collections}
+                      onChange={(val) => updateMidBanner(idx, { primary_btn_link: val })}
+                    />
+
+                    <OfferProductsPicker
+                      banner={mb}
+                      products={products}
+                      categories={categories}
+                      onUpdateBanner={(patch) => updateMidBanner(idx, patch)}
+                    />
+                  </div>
+                </div>
+              ))}
+              {midBanners.length === 0 && (
+                <div className="rounded-2xl border border-dashed border-[#09226C]/25 bg-[#FFFDF8] p-6 text-center text-xs text-[#09226C]/70">
+                  No middle banner slides added. Nothing is displayed below Shop by Category until you add a slide above.
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div id="category-banners-section" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#09226C]/10 pb-2">
+              <div>
+                <h2 className="font-display text-2xl text-[#09226C]">
+                  Category Page Carousel Banners (Plain Image, No Link, Max 5)
+                </h2>
+                <p className="text-xs text-[#09226C]/70">
+                  Manage up to 5 plain banner slides per category page.{' '}
+                  <span className="font-semibold text-[#09226C]">Suggested: {SUGGESTED_MEDIA.CATEGORY_CAROUSEL}</span> — any image size is accepted &amp; auto-optimized cleanly.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingCategory({ ...EMPTY_CATEGORY, sort_order: categories.length + 1 })}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add New Category
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('categories')}
+                  className="px-3 py-1.5 rounded-full bg-[#FFF9EB] text-[#09226C] border border-[#09226C]/15 text-xs font-bold"
+                >
+                  Open Full Categories Tab →
+                </button>
+              </div>
+            </div>
+            <div className="grid md:grid-cols-2 gap-4">
+              {categories.map((cat) => (
+                <div
+                  key={cat.id}
+                  id={`category-banner-${cat.id}`}
+                  className={`rounded-2xl border p-4 space-y-3 transition-all ${
+                    highlightCategoryId === cat.id
+                      ? 'border-[#FEB50D] ring-2 ring-[#FEB50D] bg-[#FFF4D6]/60 shadow-md'
+                      : 'border-[#09226C]/15 bg-[#FFF9EB]/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-display text-xl text-[#09226C]">{cat.name}</span>
+                      {highlightCategoryId === cat.id && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#FEB50D] text-[#09226C] text-[10px] font-bold">
+                          Newly Added
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await apiRequest(`/admin/categories/${cat.id}`, {
+                            method: 'PUT',
+                            body: JSON.stringify(cat),
+                          });
+                          setHighlightCategoryId(null);
+                          showToast(`${cat.name} carousel banners saved`);
+                          refreshStorefront();
+                        } catch (err) {
+                          showToast(err.message);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-full bg-[#09226C] text-white text-xs font-bold hover:bg-[#FEB50D] hover:text-[#09226C]"
+                    >
+                      Save {cat.name} Banners
+                    </button>
+                  </div>
+                  <BannerCarouselEditor
+                    label={`${cat.name} Carousel Slides`}
+                    slidesJson={cat.banner_images_json}
+                    fallbackSingle={cat.banner_image_url}
+                    onChange={(nextJson, firstUrl) =>
+                      setCategories((prev) =>
+                        prev.map((item) =>
+                          item.id === cat.id
+                            ? {
+                                ...item,
+                                banner_images_json: nextJson,
+                                banner_image_url: firstUrl || '',
+                              }
+                            : item
+                        )
+                      )
+                    }
+                    onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <h2 className="font-display text-2xl text-[#09226C] border-b border-[#09226C]/10 pb-2">
+              Site-Wide Font, Dynamic Section Links &amp; Theme Artwork
+            </h2>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-bold mb-1">Display Font (Site-Wide)</label>
+                <select
+                  value={settingsForm.hero_font_family || 'Caveat Brush'}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, hero_font_family: e.target.value })}
+                  className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="Caveat Brush">Caveat Brush (Banner Match)</option>
+                  <option value="Shantell Sans">Shantell Sans (Playful Marker)</option>
+                  <option value="Fredoka">Fredoka (Rounded Bold)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1">New Arrivals Button Text</label>
+                <input
+                  value={settingsForm.arrivals_btn_text || 'VIEW ALL NEW ARRIVALS'}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, arrivals_btn_text: e.target.value })}
+                  className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <DynamicLinkField
+                label="New Arrivals Button Link"
+                value={settingsForm.arrivals_btn_link}
+                categories={categories}
+                collections={collections}
+                onChange={(val) => setSettingsForm({ ...settingsForm, arrivals_btn_link: val })}
+              />
+
+              <div>
+                <label className="block text-xs font-bold mb-1">Promo Card Title</label>
+                <input
+                  value={settingsForm.promo_banner_title || ''}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, promo_banner_title: e.target.value })}
+                  className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <DynamicLinkField
+                label="Promo Card Click Link"
+                value={settingsForm.promo_banner_link}
+                categories={categories}
+                collections={collections}
+                onChange={(val) => setSettingsForm({ ...settingsForm, promo_banner_link: val })}
+              />
+
+              <div>
+                <label className="block text-xs font-bold mb-1">
+                  Promo Card Photo{' '}
+                  <span className="font-normal text-[#09226C]/60">(Suggested: 600 × 660 px · Auto-optimized)</span>
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    value={settingsForm.promo_banner_image || ''}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, promo_banner_image: e.target.value })}
+                    className="flex-1 rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                  />
+                  <label className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#FFF4D6] text-xs font-bold cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        handleUploadImage(e.target.files?.[0], 'banners', (url) =>
+                          setSettingsForm((prev) => ({ ...prev, promo_banner_image: url }))
+                        )
+                      }
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1">
+                  About Preview Photo{' '}
+                  <span className="font-normal text-[#09226C]/60">(Suggested: 1000 × 650 px (Landscape) · Auto-optimized)</span>
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    value={settingsForm.about_preview_image || ''}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, about_preview_image: e.target.value })}
+                    className="flex-1 rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                  />
+                  <label className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#FFF4D6] text-xs font-bold cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        handleUploadImage(e.target.files?.[0], 'banners', (url) =>
+                          setSettingsForm((prev) => ({ ...prev, about_preview_image: url }))
+                        )
+                      }
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold mb-1">About Button Text</label>
+                <input
+                  value={settingsForm.about_btn_text || 'DISCOVER OUR STORY'}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, about_btn_text: e.target.value })}
+                  className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <DynamicLinkField
+                label="About Button Link"
+                value={settingsForm.about_btn_link}
+                categories={categories}
+                collections={collections}
+                onChange={(val) => setSettingsForm({ ...settingsForm, about_btn_link: val })}
+              />
+
+              <DynamicLinkField
+                label="Quality Standard Link"
+                value={settingsForm.quality_btn_link}
+                categories={categories}
+                collections={collections}
+                onChange={(val) => setSettingsForm({ ...settingsForm, quality_btn_link: val })}
+              />
+
+              <DynamicLinkField
+                label="Announcement Bar Click Link"
+                value={settingsForm.announcement_link}
+                categories={categories}
+                collections={collections}
+                onChange={(val) => setSettingsForm({ ...settingsForm, announcement_link: val })}
+              />
+
+              <div>
+                <label className="block text-xs font-bold mb-1">Footer Brush Background Texture</label>
+                <input
+                  value={settingsForm.theme_footer_bg || ''}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, theme_footer_bg: e.target.value })}
+                  className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <h2 className="font-display text-2xl text-[#09226C] border-b border-[#09226C]/10 pb-2">
+              Announcement Bar, Shipping &amp; Business Details
+            </h2>
+            <div className="grid sm:grid-cols-2 gap-4">
+              {[
+                ['announcement_enabled', 'Show Announcement Bar (1 = Yes, 0 = No)'],
+                ['announcement_text', 'Announcement Bar Text'],
+                ['free_shipping_threshold', 'Free Shipping Threshold (₹)'],
+                ['shipping_flat_rate', 'Flat Shipping Rate Below Threshold (₹)'],
+                ['cod_fee', 'Cash on Delivery (COD) Extra Fee (₹) — leave empty or 0 for no extra charge'],
+                ['cod_fee_message', 'COD Extra Fee Notice Message (leave empty for default; hidden if COD fee is empty/0)'],
+                ['upi_discount', 'Extra Prepaid / UPI Instant Discount (₹)'],
+                ['show_best_sellers_label', 'Menu Label (0 = Featured Styles, 1 = Best Sellers)'],
+                ['logo_url', 'Master Logo Path / URL'],
+                ['support_email', 'Customer Support Email'],
+                ['support_phone', 'Customer Support Phone'],
+                ['whatsapp_number', 'WhatsApp Number for Enquiries (with country code, e.g. 919632526052)'],
+                ['business_address', 'Business Address'],
+                ['instagram_url', 'Instagram URL'],
+                ['youtube_url', 'YouTube URL'],
+                ['facebook_url', 'Facebook URL'],
+              ].map(([key, label]) => (
+                <div key={key}>
+                  <label className="block text-xs font-bold mb-1">{label}</label>
+                  <input
+                    value={settingsForm[key] || ''}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, [key]: e.target.value })}
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="border-b border-[#09226C]/10 pb-2">
+              <h2 className="font-display text-2xl text-[#09226C]">
+                Optional Homepage Sections &amp; Recommendations
+              </h2>
+              <p className="text-xs text-[#09226C]/70">
+                Keep your homepage clean by enabling optional showcase sections only when needed.
+              </p>
+            </div>
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div className="rounded-2xl border border-[#09226C]/15 bg-[#FFF9EB]/70 p-4 space-y-2">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span className="font-bold text-xs text-[#09226C]">Recently Purchased Row</span>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.show_recently_purchased !== '0'}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        show_recently_purchased: e.target.checked ? '1' : '0',
+                      })
+                    }
+                    className="accent-[#09226C]"
+                  />
+                </label>
+                <p className="text-[11px] text-[#09226C]/70 leading-snug">
+                  Shows recently bought items from MOWS orders (or top popular picks until orders arrive).
+                </p>
+                <DynamicLinkField
+                  label="View All Link (Category / Products)"
+                  value={settingsForm.recent_view_all_link ?? '/best-sellers'}
+                  categories={categories}
+                  collections={collections}
+                  onChange={(val) => setSettingsForm({ ...settingsForm, recent_view_all_link: val })}
+                />
+              </div>
+
+              <div className="rounded-2xl border border-[#09226C]/15 bg-[#FFF9EB]/70 p-4 space-y-2">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span className="font-bold text-xs text-[#09226C]">Shop the Look (Optional)</span>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.show_shop_the_look === '1'}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        show_shop_the_look: e.target.checked ? '1' : '0',
+                      })
+                    }
+                    className="accent-[#09226C]"
+                  />
+                </label>
+                <p className="text-[11px] text-[#09226C]/70 leading-snug">
+                  <strong>When to enable:</strong> Use during seasonal launches or festive drops when featuring paired outfit combos. Kept hidden by default to avoid repetition.
+                </p>
+                <DynamicLinkField
+                  label="Section Header Link"
+                  value={settingsForm.shop_the_look_link ?? '/collections'}
+                  categories={categories}
+                  collections={collections}
+                  onChange={(val) => setSettingsForm({ ...settingsForm, shop_the_look_link: val })}
+                />
+              </div>
+
+              <div className="rounded-2xl border border-[#09226C]/15 bg-[#FFF9EB]/70 p-4 space-y-2">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span className="font-bold text-xs text-[#09226C]">Little Explorers Gallery (Optional)</span>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.show_customer_gallery === '1'}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        show_customer_gallery: e.target.checked ? '1' : '0',
+                      })
+                    }
+                    className="accent-[#09226C]"
+                  />
+                </label>
+                <p className="text-[11px] text-[#09226C]/70 leading-snug">
+                  <strong>When to enable:</strong> Turn ON once you have real parent-approved customer photos ready to showcase at the bottom of the homepage.
+                </p>
+                <DynamicLinkField
+                  label="Section Header Link"
+                  value={settingsForm.customer_gallery_link ?? '/shop'}
+                  categories={categories}
+                  collections={collections}
+                  onChange={(val) => setSettingsForm({ ...settingsForm, customer_gallery_link: val })}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-2">
+              <div className="rounded-2xl border border-[#09226C]/15 bg-[#FFFDF8] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-sm text-[#09226C]">
+                      Homepage Section Display Order (Which Section Shows First)
+                    </h3>
+                    <p className="text-[11px] text-[#09226C]/65">
+                      Move sections Up or Down to control their exact display sequence below the Hero banner. By default, <strong>Little Explorers in MOWS</strong> displays above <strong>About MOWS &amp; Quality Standard</strong>.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        homepage_section_order: JSON.stringify(DEFAULT_HOMEPAGE_SECTION_ORDER),
+                      })
+                    }
+                    className="px-3 py-1 rounded-full border border-[#09226C]/25 bg-white text-[11px] font-bold text-[#09226C] hover:bg-[#FFF9EB] cursor-pointer"
+                  >
+                    Reset Default Order
+                  </button>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-2">
+                  {resolveHomepageSectionOrder(settingsForm.homepage_section_order).map((secKey, idx, arr) => {
+                    const meta = HOMEPAGE_SECTION_META[secKey] || { label: secKey, desc: '' };
+                    const move = (dir) => {
+                      const next = [...arr];
+                      const target = idx + dir;
+                      if (target < 0 || target >= next.length) return;
+                      [next[idx], next[target]] = [next[target], next[idx]];
+                      setSettingsForm({
+                        ...settingsForm,
+                        homepage_section_order: JSON.stringify(next),
+                      });
+                    };
+                    return (
+                      <div
+                        key={secKey}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[#09226C]/12 bg-white px-3 py-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-6 h-6 rounded-full bg-[#09226C] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#09226C] truncate">{meta.label}</p>
+                            <p className="text-[10px] text-[#09226C]/60 truncate">{meta.desc}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => move(-1)}
+                            title="Move Up"
+                            className="px-2 py-1 rounded-lg border border-[#09226C]/20 font-bold hover:bg-[#FFF4D6] disabled:opacity-35 cursor-pointer"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === arr.length - 1}
+                            onClick={() => move(1)}
+                            title="Move Down"
+                            className="px-2 py-1 rounded-lg border border-[#09226C]/20 font-bold hover:bg-[#FFF4D6] disabled:opacity-35 cursor-pointer"
+                          >
+                            ↓
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#09226C]/15 bg-white p-4">
+                <BannerCarouselEditor
+                  label="Recently Purchased 'View All' Optional Banners (Leave empty to jump directly to linked Category / Products)"
+                  slidesJson={settingsForm.recent_banners_json}
+                  fallbackSingle=""
+                  onChange={(nextJson) => setSettingsForm({ ...settingsForm, recent_banners_json: nextJson })}
+                  onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
+                />
+              </div>
+
+              <OptionalShowcaseEditor
+                title="Shop the Look Cards, Banners & Category/Product Links"
+                items={parseJsonList(settingsForm.shop_the_look_json, DEFAULT_SHOP_THE_LOOK)}
+                defaultImg="/assets/collections/mini-rebels.jpg"
+                showBadgeField
+                categories={categories}
+                collections={collections}
+                products={products}
+                onChangeItems={(nextItems) =>
+                  setSettingsForm({ ...settingsForm, shop_the_look_json: JSON.stringify(nextItems) })
+                }
+                onUpload={handleUploadImage}
+              />
+
+              <OptionalShowcaseEditor
+                title="Little Explorers Gallery Cards, Banners & Category/Product Links"
+                items={parseJsonList(settingsForm.customer_gallery_json, DEFAULT_CUSTOMER_GALLERY)}
+                defaultImg="/assets/categories/tshirts.jpg"
+                showBadgeField={false}
+                categories={categories}
+                collections={collections}
+                products={products}
+                onChangeItems={(nextItems) =>
+                  setSettingsForm({ ...settingsForm, customer_gallery_json: JSON.stringify(nextItems) })
+                }
+                onUpload={handleUploadImage}
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="px-7 py-3 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-sm cursor-pointer mows-btn-bounce"
+          >
+            Save Store Settings &amp; Banners
+          </button>
+        </form>
+
+        {/* Admin Login Security: Change Password & Email */}
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setError('');
+            if (pwForm.new_password.length < 8) {
+              setError('New admin password must be at least 8 characters long.');
+              return;
+            }
+            if (pwForm.new_password !== pwForm.confirm_password) {
+              setError('New password and confirmation do not match.');
+              return;
+            }
+            setPwSaving(true);
+            try {
+              const res = await apiRequest('/auth/change-password', {
+                method: 'POST',
+                body: JSON.stringify({
+                  current_password: pwForm.current_password,
+                  new_email: pwForm.new_email.trim() || undefined,
+                  new_password: pwForm.new_password,
+                }),
+              });
+              if (res?.token && res?.user) {
+                loginUser(res.token, res.user);
+              }
+              setPwForm({ current_password: '', new_email: '', new_password: '', confirm_password: '' });
+              showToast('Admin password & login credentials updated cleanly!');
+            } catch (err) {
+              setError(err.message);
+            } finally {
+              setPwSaving(false);
+            }
+          }}
+          className="mt-6 bg-white rounded-3xl border border-[#09226C]/15 p-6 sm:p-8 space-y-4"
+        >
+          <div>
+            <h2 className="font-display text-2xl text-[#09226C]">Admin Login Security — Change Password</h2>
+            <p className="text-xs text-[#09226C]/70">
+              Signed in as <span className="font-bold text-[#09226C]">{user?.email}</span>. Change your default admin password before or right after deploying live.
+            </p>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div>
+              <label className="block text-xs font-bold mb-1">Current Password *</label>
+              <input
+                type="password"
+                required
+                value={pwForm.current_password}
+                onChange={(e) => setPwForm({ ...pwForm, current_password: e.target.value })}
+                placeholder="MowsAdmin@2026"
+                className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">Admin Email (Optional)</label>
+              <input
+                type="email"
+                value={pwForm.new_email}
+                onChange={(e) => setPwForm({ ...pwForm, new_email: e.target.value })}
+                placeholder={user?.email || 'admin@mowskids.com'}
+                className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">New Password (8+ chars) *</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={pwForm.new_password}
+                onChange={(e) => setPwForm({ ...pwForm, new_password: e.target.value })}
+                className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">Confirm New Password *</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={pwForm.confirm_password}
+                onChange={(e) => setPwForm({ ...pwForm, confirm_password: e.target.value })}
+                className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={pwSaving}
+            className="px-6 py-2.5 rounded-full bg-[#09226C] text-white font-bold text-xs cursor-pointer disabled:opacity-60"
+          >
+            {pwSaving ? 'Updating Password...' : 'Update Admin Password'}
+          </button>
+        </form>
+        </>
+      )}
+
+      {/* 7. Coupons */}
+      {tab === 'coupons' && (
+        <div className="grid md:grid-cols-2 gap-6">
+          <form onSubmit={handleAddCoupon} className="bg-white rounded-3xl border border-[#09226C]/10 p-6 space-y-3 h-fit">
+            <h2 className="font-display text-2xl text-[#09226C]">Create / Update Coupon</h2>
+            <input
+              required
+              placeholder="Code (e.g. MOWS10, YEAREND20)"
+              value={couponForm.code}
+              onChange={(e) => setCouponForm({ ...couponForm, code: e.target.value.toUpperCase() })}
+              className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm uppercase"
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <select
+                value={couponForm.discount_type}
+                onChange={(e) => setCouponForm({ ...couponForm, discount_type: e.target.value })}
+                className="rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+              >
+                <option value="percent">Percent (%)</option>
+                <option value="fixed">Fixed (₹)</option>
+              </select>
+              <input
+                required
+                type="number"
+                placeholder="Value"
+                value={couponForm.discount_value}
+                onChange={(e) => setCouponForm({ ...couponForm, discount_value: e.target.value })}
+                className="rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+              />
+            </div>
+            <input
+              type="number"
+              placeholder="Minimum Order Amount (₹)"
+              value={couponForm.min_order_amount}
+              onChange={(e) => setCouponForm({ ...couponForm, min_order_amount: e.target.value })}
+              className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
+            />
+            <button type="submit" className="px-6 py-2.5 rounded-full bg-[#09226C] text-white text-xs font-bold cursor-pointer">
+              Save Coupon
+            </button>
+          </form>
+
+          <div className="bg-white rounded-3xl border border-[#09226C]/10 p-6 space-y-3">
+            <h2 className="font-display text-2xl text-[#09226C]">Coupons ({coupons.length})</h2>
+            {coupons.map((c) => (
+              <div key={c.id} className="flex items-center justify-between p-3 rounded-2xl bg-[#FFF9EB] text-sm">
+                <div>
+                  <span className="font-bold">{c.code}</span>
+                  <span className="text-xs text-[#09226C]/70 ml-2">
+                    {c.discount_type === 'percent' ? `${c.discount_value}% off` : `${formatINR(c.discount_value)} off`} (Min {formatINR(c.min_order_amount)})
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await apiRequest(`/admin/coupons/${c.id}`, { method: 'PATCH' });
+                      loadAll();
+                    }}
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-bold cursor-pointer ${
+                      c.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'
+                    }`}
+                  >
+                    {c.is_active ? 'Active' : 'Paused'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await apiRequest(`/admin/coupons/${c.id}`, { method: 'DELETE' });
+                      loadAll();
+                    }}
+                    className="text-red-600 text-xs font-bold cursor-pointer"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 8. Customers & Engagement */}
+      {tab === 'engagement' && (
+        <div className="grid lg:grid-cols-3 gap-6">
+          <div className="bg-white rounded-3xl border border-[#09226C]/10 p-6 space-y-3">
+            <h2 className="font-display text-2xl text-[#09226C]">Customers ({customers.length})</h2>
+            {customers.length === 0 ? (
+              <p className="text-xs text-[#09226C]/65">No registered customers yet.</p>
+            ) : (
+              <div className="space-y-2 max-h-96 overflow-y-auto text-xs">
+                {customers.map((cu) => (
+                  <div key={cu.id} className="p-3 rounded-xl bg-[#FFF9EB] space-y-1">
+                    <div className="flex items-center justify-between gap-2 font-bold">
+                      <span className="inline-flex items-center gap-1.5">
+                        {cu.name}
+                        {Number(cu.email_verified) === 1 && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                            OTP Verified
+                          </span>
+                        )}
+                      </span>
+                      <span>{formatINR(cu.total_spent)}</span>
+                    </div>
+                    <p className="text-[#09226C]/70">
+                      {cu.email}{cu.phone ? ` · ${cu.phone}` : ''} · {cu.order_count} orders
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white rounded-3xl border border-[#09226C]/10 p-6 space-y-3">
+            <div className="flex justify-between items-center">
+              <h2 className="font-display text-2xl text-[#09226C]">
+                Style Club ({engagement.subscribers.length})
+              </h2>
+              {engagement.subscribers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={exportSubscribersCsv}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FFF4D6] text-xs font-bold cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" /> CSV
+                </button>
+              )}
+            </div>
+            <div className="space-y-2 max-h-96 overflow-y-auto text-sm">
+              {engagement.subscribers.map((s) => (
+                <div key={s.id} className="p-2.5 rounded-xl bg-[#FFF9EB] flex justify-between text-xs">
+                  <span className="font-medium">{s.email}</span>
+                  <span className="text-[#09226C]/60">{s.created_at}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-3xl border border-[#09226C]/10 p-6 space-y-3">
+            <h2 className="font-display text-2xl text-[#09226C]">
+              Inbox ({engagement.messages.length})
+            </h2>
+            <div className="space-y-3 max-h-96 overflow-y-auto">
+              {engagement.messages.map((m) => (
+                <div key={m.id} className="p-3.5 rounded-2xl bg-[#FFF9EB] text-xs space-y-1.5">
+                  <div className="flex justify-between font-bold">
+                    <span>{m.name}</span>
+                    <select
+                      value={m.status}
+                      onChange={async (e) => {
+                        await apiRequest(`/admin/messages/${m.id}`, {
+                          method: 'PATCH',
+                          body: JSON.stringify({ status: e.target.value }),
+                        });
+                        loadAll();
+                      }}
+                      className="rounded-full border border-[#09226C]/20 px-2 py-0.5 text-[10px] uppercase bg-white"
+                    >
+                      <option value="new">New</option>
+                      <option value="read">Read</option>
+                      <option value="replied">Replied</option>
+                    </select>
+                  </div>
+                  <p className="text-[#09226C]/65">{m.email} {m.phone ? `· ${m.phone}` : ''}</p>
+                  <p className="font-semibold">{m.subject}</p>
+                  <p className="text-[#09226C]/85">{m.message}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,334 @@
+@import "tailwindcss";
+
+@theme {
+  --color-mows-navy: #09226C;
+  --color-mows-yellow: #FEB50D;
+  --color-mows-cream: #FFF9EB;
+  --color-mows-white: #FFFFFF;
+  --font-display: var(--mows-display-font, "Caveat Brush"), "Shantell Sans", cursive, sans-serif;
+  --font-brush: var(--mows-display-font, "Caveat Brush"), "Shantell Sans", cursive, sans-serif;
+  --font-nav: "Fredoka", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #FFF9EB;
+    color: #09226C;
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  h1, h2, .font-display, .font-brush {
+    font-family: var(--font-display);
+    letter-spacing: 0.01em;
+  }
+
+  .font-nav {
+    font-family: var(--font-nav);
+    letter-spacing: 0.015em;
+  }
+
+  h3, h4 {
+    font-family: var(--font-sans);
+  }
+}
+
+/* Playful Kidswear & Background Animations */
+@keyframes mowsFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes mowsBgDrift {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  33% {
+    transform: translate(18px, -14px) scale(1.06);
+  }
+  66% {
+    transform: translate(-14px, 12px) scale(0.96);
+  }
+}
+
+@keyframes mowsBgDriftReverse {
+  0%, 100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  50% {
+    transform: translate(-22px, -16px) scale(1.08);
+  }
+}
+
+@keyframes mowsSwooshWave {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(1deg);
+  }
+}
+
+@keyframes mowsTwinkle {
+  0%, 100% {
+    transform: rotate(-8deg) scale(1);
+    opacity: 0.78;
+  }
+  50% {
+    transform: rotate(10deg) scale(1.18);
+    opacity: 1;
+  }
+}
+
+@keyframes mowsSparkDrift {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-14px) rotate(12deg);
+  }
+}
+
+@keyframes mowsDrawUnderline {
+  from {
+    stroke-dashoffset: 320;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mowsFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+
+@keyframes mowsTruckBounce {
+  0%, 100% {
+    transform: translateX(0px) translateY(0px);
+  }
+  50% {
+    transform: translateX(3px) translateY(-1.5px);
+  }
+}
+
+@keyframes mowsWiggle {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-10deg);
+  }
+  75% {
+    transform: rotate(10deg);
+  }
+}
+
+@keyframes mowsBadgePop {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes mowsCrownFloat {
+  0%, 100% {
+    transform: translateY(0px) rotate(-5deg) scale(1);
+    filter: drop-shadow(0 0 0px rgba(254, 181, 13, 0));
+  }
+  50% {
+    transform: translateY(-5px) rotate(6deg) scale(1.08);
+    filter: drop-shadow(0 4px 10px rgba(254, 181, 13, 0.55));
+  }
+}
+
+@keyframes mowsSparkPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.88);
+    stroke-dashoffset: 18;
+  }
+  45%, 65% {
+    opacity: 1;
+    transform: scale(1.12);
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mowsBrushSweep {
+  0% {
+    stroke-dashoffset: 340;
+    opacity: 0.72;
+  }
+  35%, 80% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -340;
+    opacity: 0.75;
+  }
+}
+
+@keyframes mowsGoldGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(254, 181, 13, 0);
+  }
+  50% {
+    box-shadow: 0 0 18px 2px rgba(254, 181, 13, 0.32);
+  }
+}
+
+.animate-mows-float {
+  animation: mowsFloat 4.2s ease-in-out infinite;
+}
+
+.animate-mows-float-slow {
+  animation: mowsFloat 5.6s ease-in-out infinite;
+}
+
+.animate-mows-bg-drift {
+  animation: mowsBgDrift 12s ease-in-out infinite;
+}
+
+.animate-mows-bg-drift-reverse {
+  animation: mowsBgDriftReverse 14s ease-in-out infinite;
+}
+
+.animate-mows-swoosh {
+  animation: mowsSwooshWave 6.5s ease-in-out infinite;
+}
+
+.animate-mows-twinkle {
+  animation: mowsTwinkle 3.4s ease-in-out infinite;
+}
+
+.animate-mows-spark {
+  animation: mowsSparkDrift 5.2s ease-in-out infinite;
+}
+
+.animate-mows-underline {
+  stroke-dasharray: 320;
+  animation: mowsDrawUnderline 1.1s ease-out forwards;
+}
+
+.animate-mows-truck {
+  animation: mowsTruckBounce 2.2s ease-in-out infinite;
+}
+
+.animate-mows-badge {
+  animation: mowsBadgePop 2.4s ease-in-out infinite;
+}
+
+.animate-mows-crown {
+  transform-origin: center bottom;
+  animation: mowsCrownFloat 3.1s ease-in-out infinite;
+}
+
+.animate-mows-spark-1 {
+  stroke-dasharray: 24;
+  transform-origin: center;
+  animation: mowsSparkPulse 2.4s ease-in-out infinite 0s;
+}
+
+.animate-mows-spark-2 {
+  stroke-dasharray: 24;
+  transform-origin: center;
+  animation: mowsSparkPulse 2.4s ease-in-out infinite 0.28s;
+}
+
+.animate-mows-spark-3 {
+  stroke-dasharray: 24;
+  transform-origin: center;
+  animation: mowsSparkPulse 2.4s ease-in-out infinite 0.56s;
+}
+
+.animate-mows-brush-draw {
+  stroke-dasharray: 340;
+  animation: mowsBrushSweep 5.2s ease-in-out infinite;
+}
+
+.animate-mows-gold-glow {
+  animation: mowsGoldGlow 3.6s ease-in-out infinite;
+}
+
+.animate-mows-fade-up {
+  animation: mowsFadeUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-delay-100 {
+  animation-delay: 0.1s;
+}
+
+.animate-delay-200 {
+  animation-delay: 0.2s;
+}
+
+.animate-delay-300 {
+  animation-delay: 0.3s;
+}
+
+/* Interactive Card & Button Micro-animations */
+.mows-card-hover {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+}
+.mows-card-hover:hover {
+  transform: translateY(-6px) scale(1.015);
+  box-shadow: 0 18px 34px -12px rgba(9, 34, 108, 0.18);
+}
+
+.mows-btn-bounce {
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease, box-shadow 0.2s ease;
+}
+.mows-btn-bounce:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 10px 20px -8px rgba(9, 34, 108, 0.28);
+}
+.mows-btn-bounce:active {
+  transform: scale(0.97);
+}
+
+.group:hover .group-hover-wiggle {
+  animation: mowsWiggle 0.55s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-mows-float,
+  .animate-mows-float-slow,
+  .animate-mows-bg-drift,
+  .animate-mows-bg-drift-reverse,
+  .animate-mows-swoosh,
+  .animate-mows-twinkle,
+  .animate-mows-spark,
+  .animate-mows-truck,
+  .animate-mows-badge,
+  .animate-mows-crown,
+  .animate-mows-spark-1,
+  .animate-mows-spark-2,
+  .animate-mows-spark-3,
+  .animate-mows-brush-draw,
+  .animate-mows-gold-glow,
+  .animate-mows-fade-up {
+    animation: none !important;
+  }
+}

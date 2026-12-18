@@ -1,0 +1,7 @@
+<svg viewBox="0 0 260 260" xmlns="http://www.w3.org/2000/svg">
+  <rect width="260" height="260" rx="24" fill="#EAF2FA"/>
+  <path d="M52 68 L94 48 Q130 62 166 48 L208 68 L224 118 L190 130 L182 104 L182 216 L78 216 L78 104 L70 130 L36 118 Z" fill="#1E2430" stroke="#09226C" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M94 48 Q130 68 166 48" fill="none" stroke="#09226C" stroke-width="2.5"/>
+  <path d="M120 96 L118 85 L125 90 L130 82 L135 90 L142 85 L140 96 Z" fill="#FEB50D"/>
+  <text x="130" y="142" text-anchor="middle" fill="#FFFFFF" font-family="Fredoka,sans-serif" font-weight="700" font-size="24">MOWS</text>
+</svg>

@@ -1,0 +1,7 @@
+<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="120" cy="120" r="95" fill="#FFF9EB"/>
+  <path d="M60 72 L94 56 L146 56 L180 72 L194 114 L166 124 L160 100 L160 192 L80 192 L80 100 L74 124 L46 114 Z" fill="#FFFFFF" stroke="#09226C" stroke-width="3"/>
+  <path d="M111 94 L109 84 L116 89 L120 81 L124 89 L131 84 L129 94 Z" fill="#FEB50D"/>
+  <text x="120" y="128" text-anchor="middle" fill="#09226C" font-family="Fredoka,sans-serif" font-weight="700" font-size="22">MOWS</text>
+  <text x="120" y="152" text-anchor="middle" fill="#FEB50D" font-family="Poppins,sans-serif" font-weight="700" font-size="12">PLAY EDIT</text>
+</svg>
