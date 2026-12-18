@@ -302,10 +302,6 @@ export default function Footer() {
             <Link to="/policies/terms" className="px-3 py-1 rounded-full hover:bg-[#FEB50D] hover:text-[#09226C] transition-colors">
               Terms &amp; Conditions
             </Link>
-            <span className="text-white/30">•</span>
-            <Link to="/admin" className="px-3 py-1 rounded-full bg-white/10 text-[#FEB50D] hover:bg-[#FEB50D] hover:text-[#09226C] transition-colors">
-              Store Admin
-            </Link>
           </div>
         </div>
       </div>
