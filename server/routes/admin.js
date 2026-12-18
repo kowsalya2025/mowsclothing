@@ -1,0 +1,705 @@
+const express = require('express');
+const multer = require('multer');
+const { Binary } = require('mongodb');
+const { getDb, nextId, getConfig } = require('../db');
+const {
+  cleanString,
+  requireAdmin,
+  requireFields,
+  sendError,
+  sendSuccess,
+  slugify,
+} = require('../helpers/auth');
+const { hydrateProduct, getSettingsMap } = require('../helpers/productHelper');
+
+const router = express.Router();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024 },
+});
+
+router.use('/admin', requireAdmin);
+
+router.get('/admin/dashboard', async (req, res) => {
+  try {
+    const db = await getDb();
+    const [productsRaw, ordersRaw, subscribersCount, unreadCount, customersCount] = await Promise.all([
+      db.collection('products').find({}).toArray(),
+      db.collection('orders').find({}).sort({ id: -1 }).toArray(),
+      db.collection('newsletter_subscribers').countDocuments(),
+      db.collection('contact_messages').countDocuments({ status: 'new' }),
+      db.collection('users').countDocuments({ role: 'customer' }),
+    ]);
+
+    const activeProducts = productsRaw.filter((p) => p.status === 'active');
+    const draftProducts = productsRaw.filter((p) => p.status === 'draft');
+
+    const stats = {
+      active_products: activeProducts.length,
+      draft_products: draftProducts.length,
+      total_orders: ordersRaw.length,
+      pending_orders: ordersRaw.filter((o) => ['placed', 'confirmed', 'packed', 'shipped'].includes(o.order_status)).length,
+      delivered_orders: ordersRaw.filter((o) => o.order_status === 'delivered').length,
+      cancelled_orders: ordersRaw.filter((o) => o.order_status === 'cancelled').length,
+      total_revenue: ordersRaw
+        .filter((o) => o.order_status !== 'cancelled')
+        .reduce((sum, o) => sum + Number(o.total_amount || 0), 0),
+      subscribers: subscribersCount,
+      unread_messages: unreadCount,
+      customers: customersCount,
+    };
+
+    const catCounts = new Map();
+    for (const p of activeProducts) {
+      if (p.category) catCounts.set(p.category, (catCounts.get(p.category) || 0) + 1);
+    }
+    const category_breakdown = Array.from(catCounts.entries())
+      .map(([category, product_count]) => ({ category, product_count }))
+      .sort((a, b) => b.product_count - a.product_count);
+
+    const low_stock = [];
+    for (const p of productsRaw) {
+      for (const v of p.variants || []) {
+        if (Number(v.stock_qty || 0) <= 5) {
+          low_stock.push({
+            id: Number(v.id),
+            sku: v.sku,
+            color_name: v.color_name,
+            size: v.size,
+            stock_qty: Number(v.stock_qty || 0),
+            product_name: p.name,
+          });
+        }
+      }
+    }
+    low_stock.sort((a, b) => a.stock_qty - b.stock_qty);
+
+    const recent_orders = ordersRaw.slice(0, 8).map((o) => ({
+      id: Number(o.id),
+      order_number: o.order_number,
+      customer_name: o.customer_name,
+      total_amount: Number(o.total_amount || 0),
+      payment_status: o.payment_status,
+      order_status: o.order_status,
+      created_at: o.created_at,
+    }));
+
+    return sendSuccess(res, {
+      stats,
+      low_stock: low_stock.slice(0, 10),
+      recent_orders,
+      category_breakdown,
+    });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.get('/admin/products', async (req, res) => {
+  try {
+    const db = await getDb();
+    const [productsRaw, colsRaw] = await Promise.all([
+      db.collection('products').find({}).sort({ id: -1 }).toArray(),
+      db.collection('collections').find({}).toArray(),
+    ]);
+    const colMap = new Map(colsRaw.map((c) => [Number(c.id), c]));
+    return sendSuccess(res, productsRaw.map((p) => hydrateProduct(p, colMap)));
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+async function handleSaveProduct(req, res, productId = null) {
+  try {
+    const db = await getDb();
+    const data = req.body || {};
+    requireFields(data, ['name', 'sku', 'category', 'price']);
+
+    const name = cleanString(data.name, 200);
+    const sku = cleanString(data.sku, 64).toUpperCase();
+    const slug = slugify(data.slug || name);
+    const collectionId = data.collection_id ? Number(data.collection_id) : null;
+
+    let existing = null;
+    if (productId !== null) {
+      existing = await db.collection('products').findOne({ id: productId });
+      if (!existing) return sendError(res, 'Product not found.', 404);
+    }
+
+    const finalId = productId !== null ? productId : await nextId(db, 'products');
+
+    let images = existing?.images || [];
+    if (Array.isArray(data.images)) {
+      images = [];
+      let order = 1;
+      for (const img of data.images) {
+        const url = cleanString(img?.image_url || '', 500);
+        if (!url) continue;
+        images.push({
+          product_id: finalId,
+          image_url: url,
+          view_type: ['front', 'back', 'side', 'detail', 'model', 'lifestyle'].includes(img.view_type)
+            ? img.view_type
+            : 'front',
+          alt_text: cleanString(img.alt_text || name, 220),
+          sort_order: order++,
+        });
+      }
+    }
+
+    let variants = existing?.variants || [];
+    if (Array.isArray(data.variants)) {
+      variants = [];
+      for (let idx = 0; idx < data.variants.length; idx++) {
+        const v = data.variants[idx] || {};
+        const varId = v.id && Number(v.id) > 0 ? Number(v.id) : await nextId(db, 'product_variants');
+        variants.push({
+          id: varId,
+          product_id: finalId,
+          sku: cleanString(v.sku || `${sku}-${idx + 1}`, 80).toUpperCase(),
+          color_name: cleanString(v.color_name || 'Royal Navy', 60),
+          color_hex: cleanString(v.color_hex || '#09226C', 20),
+          size: cleanString(v.size || '6-7Y', 30),
+          stock_qty: Math.max(0, Number(v.stock_qty || 0)),
+          price_override:
+            v.price_override !== undefined && v.price_override !== null && v.price_override !== ''
+              ? Number(v.price_override)
+              : null,
+        });
+      }
+    }
+
+    const doc = {
+      id: finalId,
+      sku,
+      slug,
+      name,
+      collection_id: collectionId,
+      category: cleanString(data.category, 80),
+      short_description: cleanString(data.short_description || '', 300),
+      description: String(data.description ?? name).trim(),
+      price: Number(data.price),
+      compare_at_price:
+        data.compare_at_price !== undefined && data.compare_at_price !== null && data.compare_at_price !== ''
+          ? Number(data.compare_at_price)
+          : null,
+      fabric_composition: cleanString(data.fabric_composition || 'To be confirmed', 180),
+      gsm: cleanString(data.gsm || '', 60) || null,
+      fit_type: cleanString(data.fit_type || '', 80) || null,
+      neck_style: cleanString(data.neck_style || '', 80) || null,
+      sleeve_type: cleanString(data.sleeve_type || '', 80) || null,
+      print_technique: cleanString(data.print_technique || '', 100) || null,
+      care_instructions: String(data.care_instructions || '').trim() || null,
+      weight_grams: Math.max(50, Number(data.weight_grams || 250)),
+      age_range: cleanString(data.age_range || '4–15 years', 60),
+      is_new_arrival: data.is_new_arrival ? 1 : 0,
+      is_featured: data.is_featured ? 1 : 0,
+      is_best_seller: data.is_best_seller ? 1 : 0,
+      status: ['active', 'draft'].includes(data.status) ? data.status : 'active',
+      images,
+      variants,
+      created_at: existing?.created_at || new Date().toISOString(),
+    };
+
+    if (productId === null) {
+      await db.collection('products').insertOne(doc);
+    } else {
+      await db.collection('products').updateOne({ id: finalId }, { $set: doc });
+    }
+
+    return sendSuccess(res, { id: finalId, message: 'Product saved successfully.' });
+  } catch (err) {
+    return sendError(res, 'Could not save product: ' + err.message, err.statusCode || 422);
+  }
+}
+
+router.post('/admin/products', (req, res) => handleSaveProduct(req, res, null));
+router.put('/admin/products/:id', (req, res) => handleSaveProduct(req, res, Number(req.params.id)));
+
+router.delete('/admin/products/:id', async (req, res) => {
+  try {
+    const db = await getDb();
+    await db.collection('products').deleteOne({ id: Number(req.params.id) });
+    return sendSuccess(res, { deleted: true });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.get('/admin/collections', async (req, res) => {
+  try {
+    const db = await getDb();
+    const rows = await db.collection('collections').find({}).sort({ sort_order: 1, id: 1 }).toArray();
+    return sendSuccess(res, rows.map((r) => ({ ...r, _id: undefined, id: Number(r.id) })));
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+async function handleSaveCollection(req, res, id = null) {
+  try {
+    const db = await getDb();
+    const data = req.body || {};
+    requireFields(data, ['name', 'tagline']);
+
+    const name = cleanString(data.name, 120);
+    const slugSource = cleanString(data.slug || '', 120) || name;
+    const finalId = id !== null ? id : await nextId(db, 'collections');
+    const bannerList =
+      data.banner_images_json !== undefined
+        ? typeof data.banner_images_json === 'string'
+          ? data.banner_images_json
+          : JSON.stringify((data.banner_images_json || []).slice(0, 5))
+        : null;
+
+    const doc = {
+      id: finalId,
+      slug: slugify(slugSource),
+      name,
+      tagline: cleanString(data.tagline, 180),
+      description: String(data.description || '').trim(),
+      bg_color: cleanString(data.bg_color || '#FFF9EB', 20),
+      accent_color: cleanString(data.accent_color || '#FEB50D', 20),
+      image_url: cleanString(data.image_url || '', 500) || null,
+      banner_image_url: cleanString(data.banner_image_url || '', 500) || null,
+      banner_images_json: bannerList,
+      sort_order: Number(data.sort_order || 0),
+      is_active: data.is_active === undefined || Boolean(Number(data.is_active)) ? 1 : 0,
+    };
+
+    if (id === null) {
+      await db.collection('collections').insertOne(doc);
+    } else {
+      await db.collection('collections').updateOne({ id: finalId }, { $set: doc });
+    }
+    return sendSuccess(res, { id: finalId, message: 'Collection saved.' });
+  } catch (err) {
+    return sendError(res, err.message, err.statusCode || 422);
+  }
+}
+
+router.post('/admin/collections', (req, res) => handleSaveCollection(req, res, null));
+router.put('/admin/collections/:id', (req, res) => handleSaveCollection(req, res, Number(req.params.id)));
+
+router.delete('/admin/collections/:id', async (req, res) => {
+  try {
+    const db = await getDb();
+    await db.collection('collections').deleteOne({ id: Number(req.params.id) });
+    return sendSuccess(res, { deleted: true });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.get('/admin/categories', async (req, res) => {
+  try {
+    const db = await getDb();
+    const rows = await db.collection('categories').find({}).sort({ sort_order: 1, id: 1 }).toArray();
+    return sendSuccess(res, rows.map((r) => ({ ...r, _id: undefined, id: Number(r.id) })));
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+async function handleSaveCategory(req, res, id = null) {
+  try {
+    const db = await getDb();
+    const data = req.body || {};
+    requireFields(data, ['name']);
+
+    const name = cleanString(data.name, 120);
+    const slugSource = cleanString(data.slug || '', 120) || name;
+    const finalId = id !== null ? id : await nextId(db, 'categories');
+    let banner = cleanString(data.banner_image_url || '', 500) || null;
+    const bannerList =
+      data.banner_images_json !== undefined
+        ? typeof data.banner_images_json === 'string'
+          ? data.banner_images_json
+          : JSON.stringify((data.banner_images_json || []).slice(0, 5))
+        : null;
+
+    if (!banner && bannerList) {
+      try {
+        const parsed = JSON.parse(bannerList);
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            const candidate = typeof item === 'string' ? item : item?.enabled !== false ? item?.url || '' : '';
+            if (candidate) {
+              banner = cleanString(candidate, 500);
+              break;
+            }
+          }
+        }
+      } catch {}
+    }
+
+    const doc = {
+      id: finalId,
+      slug: slugify(slugSource),
+      name,
+      tagline: cleanString(data.tagline || '', 180) || null,
+      image_url: cleanString(data.image_url || '', 500) || null,
+      banner_image_url: banner,
+      banner_images_json: bannerList,
+      bg_color: cleanString(data.bg_color || '#EAF1FB', 20),
+      link_url: cleanString(data.link_url || `/shop?category=${encodeURIComponent(name)}`, 255),
+      sort_order: Number(data.sort_order || 0),
+      is_active: data.is_active === undefined || Boolean(Number(data.is_active)) ? 1 : 0,
+    };
+
+    if (id === null) {
+      await db.collection('categories').insertOne(doc);
+    } else {
+      await db.collection('categories').updateOne({ id: finalId }, { $set: doc });
+    }
+    return sendSuccess(res, { id: finalId, message: 'Category saved.' });
+  } catch (err) {
+    return sendError(res, err.message, err.statusCode || 422);
+  }
+}
+
+router.post('/admin/categories', (req, res) => handleSaveCategory(req, res, null));
+router.put('/admin/categories/:id', (req, res) => handleSaveCategory(req, res, Number(req.params.id)));
+
+router.delete('/admin/categories/:id', async (req, res) => {
+  try {
+    const db = await getDb();
+    await db.collection('categories').deleteOne({ id: Number(req.params.id) });
+    return sendSuccess(res, { deleted: true });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.get('/admin/customers', async (req, res) => {
+  try {
+    const db = await getDb();
+    const [customers, orders] = await Promise.all([
+      db.collection('users').find({ role: 'customer' }).sort({ id: -1 }).toArray(),
+      db.collection('orders').find({}).toArray(),
+    ]);
+
+    const result = customers.map((u) => {
+      const uid = Number(u.id);
+      const uEmail = String(u.email || '').toLowerCase();
+      const matchingOrders = orders.filter(
+        (o) => Number(o.user_id || 0) === uid || String(o.customer_email || '').toLowerCase() === uEmail
+      );
+      return {
+        id: uid,
+        name: u.name,
+        email: u.email,
+        phone: u.phone || null,
+        email_verified: Number(u.email_verified ?? 1),
+        created_at: u.created_at,
+        order_count: matchingOrders.length,
+        total_spent: matchingOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0),
+      };
+    });
+
+    return sendSuccess(res, result);
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.get('/admin/orders', async (req, res) => {
+  try {
+    const db = await getDb();
+    const orders = await db.collection('orders').find({}).sort({ id: -1 }).limit(100).toArray();
+    return sendSuccess(res, orders.map((o) => ({ ...o, _id: undefined, id: Number(o.id) })));
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+async function restoreOrderStock(db, order) {
+  for (const item of order.items || []) {
+    if (item.variant_id) {
+      await db.collection('products').updateOne(
+        { 'variants.id': Number(item.variant_id) },
+        { $inc: { 'variants.$.stock_qty': Number(item.quantity || 0) } }
+      );
+    }
+  }
+}
+
+router.patch('/admin/orders/:id', async (req, res) => {
+  try {
+    const db = await getDb();
+    const orderId = Number(req.params.id);
+    const data = req.body || {};
+
+    const existing = await db.collection('orders').findOne({ id: orderId });
+    if (!existing) return sendError(res, 'Order not found.', 404);
+
+    const updates = {};
+    const allowedStatuses = ['placed', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'];
+    const allowedPayment = ['pending', 'paid', 'failed', 'cod_pending', 'refunded'];
+
+    if (data.order_status && allowedStatuses.includes(data.order_status)) {
+      updates.order_status = data.order_status;
+    }
+    if (data.payment_status && allowedPayment.includes(data.payment_status)) {
+      updates.payment_status = data.payment_status;
+    }
+    if (Object.prototype.hasOwnProperty.call(data, 'tracking_number')) {
+      updates.tracking_number = cleanString(data.tracking_number, 120) || null;
+    }
+    if (Object.prototype.hasOwnProperty.call(data, 'courier_name')) {
+      updates.courier_name = cleanString(data.courier_name, 100) || null;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return sendError(res, 'No valid order fields provided to update.', 422);
+    }
+
+    await db.collection('orders').updateOne({ id: orderId }, { $set: updates });
+    let restored = false;
+    if (updates.order_status === 'cancelled' && existing.order_status !== 'cancelled') {
+      await restoreOrderStock(db, existing);
+      restored = true;
+    }
+
+    return sendSuccess(res, { updated: true, stock_restored: restored });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.post('/admin/orders/:id/refund', async (req, res) => {
+  try {
+    const db = await getDb();
+    const config = getConfig();
+    const orderId = Number(req.params.id);
+    const reason = cleanString(req.body?.reason || 'Customer requested refund / cancellation', 200);
+
+    const order = await db.collection('orders').findOne({ id: orderId });
+    if (!order) return sendError(res, 'Order not found.', 404);
+    if (order.payment_status === 'refunded') {
+      return sendError(res, 'This order is already marked refunded.', 422);
+    }
+
+    let gatewayRefundId = null;
+    if (
+      order.payment_method === 'razorpay' &&
+      order.payment_status === 'paid' &&
+      order.razorpay_payment_id &&
+      config.razorpay.enabled &&
+      config.razorpay.keyId
+    ) {
+      const authHeader = 'Basic ' + Buffer.from(`${config.razorpay.keyId}:${config.razorpay.keySecret}`).toString('base64');
+      const r = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(order.razorpay_payment_id)}/refund`, {
+        method: 'POST',
+        headers: {
+          Authorization: authHeader,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: Math.round(Number(order.total_amount || 0) * 100),
+          notes: { order_number: order.order_number, reason },
+        }),
+      });
+      const decoded = await r.json();
+      if (!r.ok || !decoded?.id) {
+        return sendError(res, 'Razorpay refund failed: ' + (decoded?.error?.description || 'Gateway error'), 502);
+      }
+      gatewayRefundId = decoded.id;
+    }
+
+    const nextPaymentStatus = order.payment_status === 'paid' ? 'refunded' : 'failed';
+    const noteAppend = `${order.notes || ''} | Refund/Cancel: ${reason}${gatewayRefundId ? ` (RZP Refund: ${gatewayRefundId})` : ''}`.trim();
+
+    await db.collection('orders').updateOne(
+      { id: orderId },
+      {
+        $set: {
+          order_status: 'cancelled',
+          payment_status: nextPaymentStatus,
+          notes: noteAppend.slice(0, 500),
+        },
+      }
+    );
+
+    let restored = false;
+    if (order.order_status !== 'cancelled') {
+      await restoreOrderStock(db, order);
+      restored = true;
+    }
+
+    return sendSuccess(res, {
+      refunded: true,
+      order_status: 'cancelled',
+      payment_status: nextPaymentStatus,
+      stock_restored: restored,
+      gateway_refund_id: gatewayRefundId,
+    });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.get('/admin/settings', async (req, res) => {
+  try {
+    const db = await getDb();
+    return sendSuccess(res, await getSettingsMap(db));
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.put('/admin/settings', async (req, res) => {
+  try {
+    const db = await getDb();
+    const data = req.body || {};
+    const ops = [];
+    for (const [key, value] of Object.entries(data)) {
+      const cleanKey = String(key).replace(/[^a-z0-9_]/gi, '');
+      if (!cleanKey) continue;
+      ops.push({
+        updateOne: {
+          filter: { setting_key: cleanKey },
+          update: { $set: { setting_key: cleanKey, setting_value: String(value ?? '') } },
+          upsert: true,
+        },
+      });
+    }
+    if (ops.length > 0) {
+      await db.collection('site_settings').bulkWrite(ops);
+    }
+    return sendSuccess(res, { updated: true, settings: await getSettingsMap(db) });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.get('/admin/coupons', async (req, res) => {
+  try {
+    const db = await getDb();
+    const rows = await db.collection('coupons').find({}).sort({ id: -1 }).toArray();
+    return sendSuccess(res, rows.map((c) => ({ ...c, _id: undefined, id: Number(c.id) })));
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.post('/admin/coupons', async (req, res) => {
+  try {
+    const db = await getDb();
+    const data = req.body || {};
+    requireFields(data, ['code', 'discount_type', 'discount_value']);
+
+    const code = cleanString(data.code, 50).toUpperCase();
+    const discountType = data.discount_type === 'fixed' ? 'fixed' : 'percent';
+    const discountValue = Number(data.discount_value);
+    const minOrderAmount = Math.max(0, Number(data.min_order_amount || 0));
+
+    const existing = await db.collection('coupons').findOne({ code });
+    if (existing) {
+      await db.collection('coupons').updateOne(
+        { id: existing.id },
+        { $set: { discount_type: discountType, discount_value: discountValue, min_order_amount: minOrderAmount, is_active: 1 } }
+      );
+    } else {
+      await db.collection('coupons').insertOne({
+        id: await nextId(db, 'coupons'),
+        code,
+        discount_type: discountType,
+        discount_value: discountValue,
+        min_order_amount: minOrderAmount,
+        expires_at: null,
+        is_active: 1,
+      });
+    }
+    return sendSuccess(res, { saved: true });
+  } catch (err) {
+    return sendError(res, err.message, err.statusCode || 422);
+  }
+});
+
+router.delete('/admin/coupons/:id', async (req, res) => {
+  try {
+    const db = await getDb();
+    await db.collection('coupons').deleteOne({ id: Number(req.params.id) });
+    return sendSuccess(res, { deleted: true });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.patch('/admin/coupons/:id', async (req, res) => {
+  try {
+    const db = await getDb();
+    const id = Number(req.params.id);
+    const cur = await db.collection('coupons').findOne({ id });
+    if (cur) {
+      await db.collection('coupons').updateOne({ id }, { $set: { is_active: Number(cur.is_active) === 1 ? 0 : 1 } });
+    }
+    return sendSuccess(res, { toggled: true });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.get('/admin/engagement', async (req, res) => {
+  try {
+    const db = await getDb();
+    const [subs, msgs] = await Promise.all([
+      db.collection('newsletter_subscribers').find({}).sort({ id: -1 }).limit(200).toArray(),
+      db.collection('contact_messages').find({}).sort({ id: -1 }).limit(200).toArray(),
+    ]);
+    return sendSuccess(res, {
+      subscribers: subs.map((s) => ({ ...s, _id: undefined, id: Number(s.id) })),
+      messages: msgs.map((m) => ({ ...m, _id: undefined, id: Number(m.id) })),
+    });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.patch('/admin/messages/:id', async (req, res) => {
+  try {
+    const db = await getDb();
+    const status = ['new', 'read', 'replied'].includes(req.body?.status) ? req.body.status : 'read';
+    await db.collection('contact_messages').updateOne({ id: Number(req.params.id) }, { $set: { status } });
+    return sendSuccess(res, { updated: true });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+/**
+ * Permanent cloud image upload stored directly in MongoDB `media` collection
+ * and served via GET /api/media/:id so uploads survive Render & Vercel redeploys.
+ */
+router.post('/admin/upload', upload.single('image'), async (req, res) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return sendError(res, 'No image file provided.', 400);
+    }
+    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
+    if (!allowedMimes.includes(req.file.mimetype)) {
+      return sendError(res, 'Unsupported image type. Allowed: JPG, PNG, WebP, GIF, SVG.', 422);
+    }
+
+    const db = await getDb();
+    const id = await nextId(db, 'media');
+    const folder = cleanString(req.body?.folder || 'products', 40);
+
+    await db.collection('media').insertOne({
+      id,
+      folder,
+      original_name: req.file.originalname,
+      mime_type: req.file.mimetype,
+      size: req.file.size,
+      data: new Binary(req.file.buffer),
+      created_at: new Date().toISOString(),
+    });
+
+    return sendSuccess(res, { url: `/api/media/${id}` }, 201);
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+module.exports = router;
