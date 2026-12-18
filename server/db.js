@@ -6,26 +6,79 @@ require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
 let cachedClient = null;
 let cachedDb = null;
+let connectPromise = null;
+let lastPingAt = 0;
 
-async function getDb() {
-  if (cachedDb) return cachedDb;
+function resetCache() {
+  try {
+    if (cachedClient) {
+      cachedClient.removeAllListeners();
+      cachedClient.close().catch(() => {});
+    }
+  } catch {}
+  cachedClient = null;
+  cachedDb = null;
+  connectPromise = null;
+  lastPingAt = 0;
+}
 
+async function createConnection() {
   const uri = process.env.MONGODB_URI;
   if (!uri) {
     throw new Error('MONGODB_URI is not configured in environment variables.');
   }
 
-  if (!cachedClient) {
-    cachedClient = new MongoClient(uri, {
-      maxPoolSize: 10,
-      serverSelectionTimeoutMS: 10000,
-    });
-    await cachedClient.connect();
+  const client = new MongoClient(uri, {
+    maxPoolSize: 5,
+    minPoolSize: 0,
+    maxIdleTimeMS: 30000,
+    serverSelectionTimeoutMS: 8000,
+    connectTimeoutMS: 8000,
+    socketTimeoutMS: 20000,
+  });
+
+  client.on('close', resetCache);
+  client.on('topologyClosed', resetCache);
+
+  await client.connect();
+  const dbName = process.env.MONGODB_DB_NAME || 'mows_clothing';
+  const db = client.db(dbName);
+  await db.command({ ping: 1 });
+
+  cachedClient = client;
+  cachedDb = db;
+  lastPingAt = Date.now();
+  return db;
+}
+
+async function getDb() {
+  if (cachedClient && cachedDb) {
+    const destroyed =
+      typeof cachedClient.topology?.isDestroyed === 'function' &&
+      cachedClient.topology.isDestroyed();
+    if (destroyed) {
+      resetCache();
+    } else if (Date.now() - lastPingAt > 10000) {
+      try {
+        await cachedDb.command({ ping: 1 });
+        lastPingAt = Date.now();
+        return cachedDb;
+      } catch {
+        resetCache();
+      }
+    } else {
+      return cachedDb;
+    }
   }
 
-  const dbName = process.env.MONGODB_DB_NAME || 'mows_clothing';
-  cachedDb = cachedClient.db(dbName);
-  return cachedDb;
+  if (!connectPromise) {
+    connectPromise = createConnection().catch((err) => {
+      resetCache();
+      throw err;
+    });
+  }
+
+  return connectPromise;
 }
 
 /**
@@ -57,6 +110,7 @@ function getConfig() {
 
 module.exports = {
   getDb,
+  resetCache,
   nextId,
   getConfig,
 };
