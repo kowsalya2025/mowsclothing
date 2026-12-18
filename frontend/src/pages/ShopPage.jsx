@@ -12,6 +12,7 @@ import {
 import { useStore } from '../context/StoreContext';
 import ProductCard from '../components/ProductCard';
 import HoverImageCarousel from '../components/HoverImageCarousel';
+import SeoHead from '../components/SeoHead';
 import { MowsBrushStroke, MowsThreeSparks, MowsYellowCrown } from '../components/MowsMotionElements';
 
 const PRICE_RANGES = [
@@ -603,6 +604,20 @@ export default function ShopPage({ mode = 'all' }) {
 
   return (
     <div className="pb-24 lg:pb-12">
+      <SeoHead
+        title={`${pageTitle} — Best Kids Clothes India`}
+        description={`${pageSubtitle} Shop MOWS Kids Clothing (${pageTitle}) — Korean-inspired boys outfits aged 4–16 at mows.co.in.`}
+        canonicalPath={
+          selectedCollection
+            ? `/collections/${selectedCollection}`
+            : mode === 'new-arrivals'
+            ? '/new-arrivals'
+            : mode === 'best-sellers'
+            ? '/best-sellers'
+            : '/shop'
+        }
+        image={bannerImage || '/assets/hero-mows-banner.jpg'}
+      />
       {/* Top Plain Carousel Banner (Only rendered when slides exist & are Active; no fallback when 0 slides added) */}
       {bannerImage && (
       <section

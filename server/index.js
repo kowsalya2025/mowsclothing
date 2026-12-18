@@ -11,6 +11,7 @@ const authRoutes = require('./routes/auth');
 const orderRoutes = require('./routes/orders');
 const engagementRoutes = require('./routes/engagement');
 const adminRoutes = require('./routes/admin');
+const sitemapRoutes = require('./routes/sitemap');
 const { sendError } = require('./helpers/auth');
 
 const app = express();
@@ -25,6 +26,8 @@ app.use(
   })
 );
 app.use(express.urlencoded({ extended: true }));
+
+app.use(sitemapRoutes);
 
 // API routes under /api (plus direct fallback for serverless rewrites)
 const apiRouter = express.Router();

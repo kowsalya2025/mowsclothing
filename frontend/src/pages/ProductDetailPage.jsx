@@ -5,6 +5,7 @@ import { apiRequest, formatINR } from '../lib/api';
 import { FALLBACK_PRODUCTS } from '../lib/fallbackData';
 import { useStore } from '../context/StoreContext';
 import ProductCard from '../components/ProductCard';
+import SeoHead from '../components/SeoHead';
 import { MowsYellowCrown } from '../components/MowsMotionElements';
 import { buildWhatsAppUrl, WhatsAppIcon } from '../components/WhatsAppIcon';
 
@@ -164,6 +165,40 @@ export default function ProductDetailPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <SeoHead
+        title={`${product.name} — MOWS Kids Clothing`}
+        description={
+          product.short_description ||
+          `${product.name} from MOWS Kids Clothing. ${product.fabric_composition || 'Soft cotton'} boys wear for ages ${product.age_range || '4–15 years'}.`
+        }
+        canonicalPath={`/product/${product.slug}`}
+        image={images[0]?.image_url || '/assets/hero-mows-banner.jpg'}
+        type="product"
+        schema={{
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: product.name,
+          image: images.map((im) =>
+            /^https?:\/\//i.test(im.image_url)
+              ? im.image_url
+              : `https://www.mows.co.in${im.image_url?.startsWith('/') ? im.image_url : `/${im.image_url}`}`
+          ),
+          description: product.description || product.short_description || product.name,
+          sku: activeVariant?.sku || product.sku,
+          brand: {
+            '@type': 'Brand',
+            name: 'MOWS Kids Clothing',
+          },
+          offers: {
+            '@type': 'Offer',
+            url: `https://www.mows.co.in/product/${product.slug}`,
+            priceCurrency: 'INR',
+            price: Number(effectivePrice || product.price || 0),
+            availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+            itemCondition: 'https://schema.org/NewCondition',
+          },
+        }}
+      />
       {/* Breadcrumb */}
       <nav className="text-xs text-[#09226C]/65 mb-6 flex flex-wrap items-center gap-2 font-nav">
         <Link to="/" className="hover:text-[#09226C]">Home</Link>

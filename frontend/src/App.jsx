@@ -6,6 +6,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
 import ChatWidget from './components/ChatWidget';
+import SeoHead from './components/SeoHead';
 import HomePage from './pages/HomePage';
 import ShopPage from './pages/ShopPage';
 import CollectionsPage from './pages/CollectionsPage';
@@ -30,10 +31,77 @@ function ScrollToTop() {
   return null;
 }
 
+function RouteSeoDefaults() {
+  const { pathname } = useLocation();
+
+  // Dynamic catalog/product pages manage their own SeoHead with live schema
+  if (
+    pathname === '/shop' ||
+    pathname === '/new-arrivals' ||
+    pathname === '/best-sellers' ||
+    pathname.startsWith('/collections/') ||
+    pathname.startsWith('/product/')
+  ) {
+    return null;
+  }
+
+  const privateRoutes = ['/admin', '/cart', '/checkout', '/account', '/wishlist', '/track-order'];
+  if (privateRoutes.some((r) => pathname.startsWith(r))) {
+    return (
+      <SeoHead
+        title={pathname.startsWith('/admin') ? 'Store Admin' : 'Customer Account & Bag'}
+        canonicalPath={pathname}
+        noindex
+      />
+    );
+  }
+
+  const map = {
+    '/': {
+      title: '',
+      description:
+        'MOWS Kids Clothing — Shop the best kids clothes in India. Modern Korean-inspired oversized T-shirts, cargo pants, hoodies & co-ord sets for boys aged 4–16 at mows.co.in.',
+    },
+    '/collections': {
+      title: 'Shop by Style — MOWS Kids Collections',
+      description:
+        'Explore MINI REBELS, PLAY BUDDIES, MINI ICONS, VIBE TRIBE & LITTLE EXPLORERS — best kids clothes & Korean-inspired boys outfits for ages 4–16.',
+    },
+    '/about': {
+      title: 'About MOWS Kids Clothing — Our Story',
+      description:
+        'Discover MOWS Kids Clothing — modern Korean streetwear and playful Indian styling crafted for comfortable everyday boys fashion in India.',
+    },
+    '/quality': {
+      title: 'The MOWS Quality Standard',
+      description:
+        'Premium breathable cotton fabrics, reinforced stitching, vibrant durable prints, and measurement checks on every MOWS Kids garment.',
+    },
+    '/size-guide': {
+      title: 'Boys Kids Size Guide (4–16 Years)',
+      description:
+        'Accurate chest, shoulder, length & waist measurement charts for MOWS Kids T-shirts, joggers, cargos, co-ord sets, and hoodies.',
+    },
+    '/contact': {
+      title: 'Contact MOWS Kids Clothing',
+      description:
+        'Reach MOWS Kids Clothing customer care in Namakkal, Tamil Nadu via email (mows22723@gmail.com), phone, or WhatsApp (+91 9632526052).',
+    },
+  };
+
+  const entry = map[pathname] || {
+    title: 'Official Store Policies',
+    description: 'MOWS Kids Clothing shipping, returns, privacy, terms and FAQ policies for India.',
+  };
+
+  return <SeoHead title={entry.title} description={entry.description} canonicalPath={pathname} />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
+      <RouteSeoDefaults />
       <StoreProvider>
         <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-[#FFF9EB] text-[#09226C] relative">
           <AnimatedBackground />
