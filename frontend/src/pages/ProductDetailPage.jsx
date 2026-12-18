@@ -567,7 +567,7 @@ export default function ProductDetailPage() {
               View All →
             </Link>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
             {alsoLiked.map((item) => (
               <ProductCard key={`also-${item.id}`} product={item} />
             ))}
@@ -579,7 +579,7 @@ export default function ProductDetailPage() {
       {related.length > 0 && (
         <section className="mt-12">
           <h2 className="font-display text-3xl text-[#09226C] mb-6">MORE IN THIS VIBE</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 sm:gap-5">
             {related.map((item) => (
               <ProductCard key={item.id} product={item} />
             ))}

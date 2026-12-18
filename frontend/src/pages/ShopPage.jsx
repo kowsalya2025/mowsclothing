@@ -720,7 +720,7 @@ export default function ShopPage({ mode = 'all' }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {showcase.subcategories.map((sc) => {
                 const isActiveSub = selectedSub.toLowerCase() === sc.sub.toLowerCase();
                 const subL = sc.sub.toLowerCase();
@@ -950,7 +950,7 @@ export default function ShopPage({ mode = 'all' }) {
             </div>
 
             {loading ? (
-              <div className={`grid grid-cols-2 ${isScopedCategoryOrStyle ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-4`}>
+              <div className={`grid grid-cols-1 sm:grid-cols-2 ${isScopedCategoryOrStyle ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-4`}>
                 {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                   <div key={n} className="h-72 rounded-3xl bg-white/70 animate-pulse border border-[#09226C]/5" />
                 ))}
@@ -969,7 +969,7 @@ export default function ShopPage({ mode = 'all' }) {
               </div>
             ) : (
               <>
-                <div className={`grid grid-cols-2 ${isScopedCategoryOrStyle ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-4 sm:gap-5`}>
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${isScopedCategoryOrStyle ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-4 sm:gap-5`}>
                   {(() => {
                     const splitAt = products.length >= 4 ? 4 : products.length >= 2 ? 2 : products.length;
                     const firstBatch = products.slice(0, splitAt);
@@ -1038,7 +1038,7 @@ export default function ShopPage({ mode = 'all' }) {
                           Explore Offers →
                         </Link>
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 sm:gap-5">
                         {suggestions.map((item) => (
                           <ProductCard key={`cat-suggest-${item.id}`} product={item} />
                         ))}

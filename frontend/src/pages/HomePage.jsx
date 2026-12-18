@@ -189,8 +189,8 @@ export default function HomePage() {
                   alt={activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
                   className={
                     activeSlide.fit_mode === 'cover'
-                      ? `w-full h-[230px] sm:h-[380px] lg:h-[500px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
-                      : `w-full h-auto max-h-[380px] sm:max-h-[540px] lg:max-h-[640px] object-contain mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
+                      ? `w-full h-auto sm:h-[380px] lg:h-[500px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
+                      : `w-full h-auto sm:max-h-[540px] lg:max-h-[640px] object-cover sm:object-contain mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
                   }
                   onError={(e) => {
                     e.currentTarget.src = '/assets/hero-mows-banner.jpg';
@@ -203,8 +203,8 @@ export default function HomePage() {
                 alt={activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
                 className={
                   activeSlide.fit_mode === 'cover'
-                    ? `relative z-10 w-full h-[230px] sm:h-[380px] lg:h-[500px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
-                    : `relative z-10 w-full h-auto max-h-[380px] sm:max-h-[540px] lg:max-h-[640px] object-contain mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
+                    ? `relative z-10 w-full h-auto sm:h-[380px] lg:h-[500px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
+                    : `relative z-10 w-full h-auto sm:max-h-[540px] lg:max-h-[640px] object-cover sm:object-contain mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
                 }
                 onError={(e) => {
                   e.currentTarget.src = '/assets/hero-mows-banner.jpg';
@@ -315,11 +315,19 @@ export default function HomePage() {
             </div>
 
             {/* Mobile/Tablet Hero Photo View */}
-            <div className="lg:hidden w-full h-64 sm:h-80 overflow-hidden relative">
+            <div
+              className={`lg:hidden w-full overflow-hidden relative bg-[#FFF9EB] ${
+                heroImage === '/assets/hero-mows-banner.jpg'
+                  ? 'aspect-[16/9] sm:aspect-[2/1]'
+                  : 'aspect-[4/3] sm:aspect-[16/9]'
+              }`}
+            >
               <img
                 src={heroImage}
                 alt="MOWS Kids Clothing Collection"
-                className="w-full h-full object-cover object-[78%_center]"
+                className={`w-full h-full object-cover ${
+                  heroImage === '/assets/hero-mows-banner.jpg' ? 'object-right' : 'object-top'
+                }`}
                 onError={(e) => {
                   e.currentTarget.src = '/assets/hero-mows-banner.jpg';
                 }}
@@ -450,7 +458,7 @@ export default function HomePage() {
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-                <div className="lg:col-span-9 grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="lg:col-span-9 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                   {displayArrivals.map((product) => (
                     <ProductCard key={product.id} product={product} />
                   ))}
@@ -517,7 +525,7 @@ export default function HomePage() {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
                   {categories.map((cat, idx) => {
                     const catL = (cat.name || '').toLowerCase();
                     const catProductImages = Array.isArray(cat.preview_images)
@@ -592,8 +600,8 @@ export default function HomePage() {
                         alt={activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
                         className={
                           activeMidSlide.fit_mode === 'cover'
-                            ? `w-full h-[200px] sm:h-[340px] lg:h-[440px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
-                            : `w-full h-auto max-h-[360px] sm:max-h-[480px] lg:max-h-[540px] object-contain mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
+                            ? `w-full h-auto sm:h-[340px] lg:h-[440px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
+                            : `w-full h-auto sm:max-h-[480px] lg:max-h-[540px] object-cover sm:object-contain mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
                         }
                         onError={(e) => {
                           e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
@@ -606,8 +614,8 @@ export default function HomePage() {
                       alt={activeMidSlide.title || 'MOWS Promotional Showcase'}
                       className={
                         activeMidSlide.fit_mode === 'cover'
-                          ? `relative z-10 w-full h-[200px] sm:h-[340px] lg:h-[440px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
-                          : `relative z-10 w-full h-auto max-h-[360px] sm:max-h-[480px] lg:max-h-[540px] object-contain mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
+                          ? `relative z-10 w-full h-auto sm:h-[340px] lg:h-[440px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
+                          : `relative z-10 w-full h-auto sm:max-h-[480px] lg:max-h-[540px] object-cover sm:object-contain mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
                       }
                       onError={(e) => {
                         e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
@@ -738,7 +746,7 @@ export default function HomePage() {
                   </SmartLink>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
                   {displayRecent.map((product) => (
                     <ProductCard key={`recent-${product.id}`} product={product} />
                   ))}
@@ -765,7 +773,7 @@ export default function HomePage() {
                       Shop Featured Styles →
                     </SmartLink>
                   </div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                     {galleryItems.map((g, idx) => (
                       <SmartLink
                         key={g.id || idx}
