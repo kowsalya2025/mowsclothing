@@ -180,66 +180,68 @@ export default function HomePage() {
         }}
       >
         {isFullBanner ? (
-          <div className="max-w-[1440px] mx-auto group relative overflow-hidden flex items-center justify-center">
-            <HeroMotionGraphics isFullBanner />
-            {activeSlide.primary_btn_link ? (
-              <SmartLink to={activeSlide.primary_btn_link} className="block w-full relative z-10">
+          <div className="max-w-[1320px] mx-auto sm:px-6 lg:px-8 sm:py-4">
+            <div className="group relative overflow-hidden sm:rounded-2xl sm:border sm:border-[#09226C]/10 sm:shadow-xs flex items-center justify-center">
+              <HeroMotionGraphics isFullBanner />
+              {activeSlide.primary_btn_link ? (
+                <SmartLink to={activeSlide.primary_btn_link} className="block w-full relative z-10">
+                  <img
+                    src={heroImage}
+                    alt={activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
+                    className={
+                      activeSlide.fit_mode === 'contain'
+                        ? `w-full aspect-[4/3] sm:aspect-[8/3] object-cover sm:object-contain object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
+                        : `w-full aspect-[4/3] sm:aspect-[8/3] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
+                    }
+                    onError={(e) => {
+                      e.currentTarget.src = '/assets/hero-mows-banner.jpg';
+                    }}
+                  />
+                </SmartLink>
+              ) : (
                 <img
                   src={heroImage}
-                  alt={activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
+                  alt={activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
                   className={
-                    activeSlide.fit_mode === 'cover'
-                      ? `w-full h-auto sm:h-[380px] lg:h-[500px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
-                      : `w-full h-auto sm:max-h-[540px] lg:max-h-[640px] object-cover sm:object-contain mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
+                    activeSlide.fit_mode === 'contain'
+                      ? `relative z-10 w-full aspect-[4/3] sm:aspect-[8/3] object-cover sm:object-contain object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
+                      : `relative z-10 w-full aspect-[4/3] sm:aspect-[8/3] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
                   }
                   onError={(e) => {
                     e.currentTarget.src = '/assets/hero-mows-banner.jpg';
                   }}
                 />
-              </SmartLink>
-            ) : (
-              <img
-                src={heroImage}
-                alt={activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
-                className={
-                  activeSlide.fit_mode === 'cover'
-                    ? `relative z-10 w-full h-auto sm:h-[380px] lg:h-[500px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
-                    : `relative z-10 w-full h-auto sm:max-h-[540px] lg:max-h-[640px] object-cover sm:object-contain mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
-                }
-                onError={(e) => {
-                  e.currentTarget.src = '/assets/hero-mows-banner.jpg';
-                }}
-              />
-            )}
+              )}
 
-            {activeSlide.show_overlay_btn && activeSlide.primary_btn_text && activeSlide.primary_btn_link && (
-              <div
-                className={`absolute z-10 pointer-events-none flex ${
-                  activeSlide.overlay_btn_position === 'center'
-                    ? 'inset-0 items-center justify-center'
-                    : activeSlide.overlay_btn_position === 'bottom-left'
-                    ? 'bottom-5 left-6 sm:bottom-10 sm:left-12'
-                    : activeSlide.overlay_btn_position === 'bottom-right'
-                    ? 'bottom-5 right-6 sm:bottom-10 sm:right-12'
-                    : 'bottom-6 sm:bottom-11 left-1/2 -translate-x-1/2'
-                }`}
-              >
-                <SmartLink
-                  to={activeSlide.primary_btn_link || '/shop'}
-                  style={{
-                    backgroundColor: activeSlide.primary_btn_bg || '#09226C',
-                    color: activeSlide.primary_btn_text_color || '#FFFFFF',
-                  }}
-                  className="pointer-events-auto inline-flex items-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce"
+              {activeSlide.show_overlay_btn && activeSlide.primary_btn_text && activeSlide.primary_btn_link && (
+                <div
+                  className={`absolute z-10 pointer-events-none flex ${
+                    activeSlide.overlay_btn_position === 'center'
+                      ? 'inset-0 items-center justify-center'
+                      : activeSlide.overlay_btn_position === 'bottom-left'
+                      ? 'bottom-5 left-6 sm:bottom-10 sm:left-12'
+                      : activeSlide.overlay_btn_position === 'bottom-right'
+                      ? 'bottom-5 right-6 sm:bottom-10 sm:right-12'
+                      : 'bottom-6 sm:bottom-11 left-1/2 -translate-x-1/2'
+                  }`}
                 >
-                  <span>{activeSlide.primary_btn_text}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </SmartLink>
-              </div>
-            )}
+                  <SmartLink
+                    to={activeSlide.primary_btn_link || '/shop'}
+                    style={{
+                      backgroundColor: activeSlide.primary_btn_bg || '#09226C',
+                      color: activeSlide.primary_btn_text_color || '#FFFFFF',
+                    }}
+                    className="pointer-events-auto inline-flex items-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce"
+                  >
+                    <span>{activeSlide.primary_btn_text}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </SmartLink>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
-          <div className="max-w-[1440px] mx-auto relative lg:min-h-[430px] xl:min-h-[470px] flex flex-col lg:flex-row items-center">
+          <div className="max-w-[1320px] mx-auto relative lg:min-h-[430px] xl:min-h-[475px] flex flex-col lg:flex-row items-center">
             <HeroMotionGraphics />
             {/* Desktop Background / Right-side Kids Artwork */}
             <div className="hidden lg:block absolute inset-0 pointer-events-none">
@@ -315,13 +317,7 @@ export default function HomePage() {
             </div>
 
             {/* Mobile/Tablet Hero Photo View */}
-            <div
-              className={`lg:hidden w-full overflow-hidden relative bg-[#FFF9EB] ${
-                heroImage === '/assets/hero-mows-banner.jpg'
-                  ? 'aspect-[16/9] sm:aspect-[2/1]'
-                  : 'aspect-[4/3] sm:aspect-[16/9]'
-              }`}
-            >
+            <div className="lg:hidden w-full overflow-hidden relative bg-[#FFF9EB] aspect-[4/3] sm:aspect-[8/3]">
               <img
                 src={heroImage}
                 alt="MOWS Kids Clothing Collection"
@@ -414,7 +410,7 @@ export default function HomePage() {
                       {DOODLE_ICONS[idx % DOODLE_ICONS.length] === 'crown' ? '♛' : DOODLE_ICONS[idx % DOODLE_ICONS.length] === 'sun' ? '☼' : '★'}
                     </span>
 
-                    <div className="w-full aspect-square rounded-2xl bg-white/75 overflow-hidden mb-3">
+                    <div className="w-full aspect-[4/5] rounded-2xl bg-white/75 overflow-hidden mb-3">
                       <HoverImageCarousel
                         images={[col.image_url, ...styleProductImages]}
                         fallbackSrc="/assets/collections/mini-rebels.jpg"
@@ -457,8 +453,8 @@ export default function HomePage() {
                 </SmartLink>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-                <div className="lg:col-span-9 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                <div className="lg:col-span-9 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4">
                   {displayArrivals.map((product) => (
                     <ProductCard key={product.id} product={product} />
                   ))}
@@ -583,12 +579,12 @@ export default function HomePage() {
           mid_carousel: () =>
             activeMidSlide && (
               <section
-                className="max-w-7xl mx-auto px-4 sm:px-6 pb-10"
+                className="max-w-[1320px] mx-auto px-0 sm:px-6 lg:px-8 pb-10"
                 onMouseEnter={() => setMidHovered(true)}
                 onMouseLeave={() => setMidHovered(false)}
               >
                 <div
-                  className="group relative rounded-3xl overflow-hidden border border-[#09226C]/12 shadow-sm mows-card-hover flex items-center justify-center"
+                  className="group relative rounded-none sm:rounded-2xl overflow-hidden border-y sm:border border-[#09226C]/12 shadow-sm mows-card-hover flex items-center justify-center"
                   style={{ backgroundColor: activeMidSlide.bg_color || '#FDF7EB' }}
                 >
                   <HeroMotionGraphics isFullBanner />
@@ -599,9 +595,9 @@ export default function HomePage() {
                         src={activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
                         alt={activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
                         className={
-                          activeMidSlide.fit_mode === 'cover'
-                            ? `w-full h-auto sm:h-[340px] lg:h-[440px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
-                            : `w-full h-auto sm:max-h-[480px] lg:max-h-[540px] object-cover sm:object-contain mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
+                          activeMidSlide.fit_mode === 'contain'
+                            ? `w-full aspect-[4/3] sm:aspect-[8/3] object-cover sm:object-contain object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
+                            : `w-full aspect-[4/3] sm:aspect-[8/3] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
                         }
                         onError={(e) => {
                           e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
@@ -613,9 +609,9 @@ export default function HomePage() {
                       src={activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
                       alt={activeMidSlide.title || 'MOWS Promotional Showcase'}
                       className={
-                        activeMidSlide.fit_mode === 'cover'
-                          ? `relative z-10 w-full h-auto sm:h-[340px] lg:h-[440px] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
-                          : `relative z-10 w-full h-auto sm:max-h-[480px] lg:max-h-[540px] object-cover sm:object-contain mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
+                        activeMidSlide.fit_mode === 'contain'
+                          ? `relative z-10 w-full aspect-[4/3] sm:aspect-[8/3] object-cover sm:object-contain object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
+                          : `relative z-10 w-full aspect-[4/3] sm:aspect-[8/3] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
                       }
                       onError={(e) => {
                         e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
@@ -746,7 +742,7 @@ export default function HomePage() {
                   </SmartLink>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
                   {displayRecent.map((product) => (
                     <ProductCard key={`recent-${product.id}`} product={product} />
                   ))}

@@ -472,11 +472,11 @@ export default function ShopPage({ mode = 'all' }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {visibleColors.map((c) => {
+          {visibleColors.map((c, idx) => {
             const active = selectedColor === c.name;
             return (
               <button
-                key={c.name}
+                key={`${c.name}-${c.hex || ''}-${idx}`}
                 type="button"
                 onClick={() => updateFilter('color', active ? '' : c.name)}
                 className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
@@ -571,9 +571,9 @@ export default function ShopPage({ mode = 'all' }) {
             Colour
           </h3>
           <div className="flex flex-wrap gap-2">
-            {facets.colors.map((c) => (
+            {facets.colors.map((c, idx) => (
               <button
-                key={c.name}
+                key={`${c.name}-${c.hex || ''}-${idx}`}
                 type="button"
                 onClick={() => updateFilter('color', c.name === selectedColor ? '' : c.name)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs border cursor-pointer ${
@@ -623,53 +623,55 @@ export default function ShopPage({ mode = 'all' }) {
       <section
         onMouseEnter={() => setBannerHovered(true)}
         onMouseLeave={() => setBannerHovered(false)}
-        className="relative overflow-hidden bg-[#FFF9EB] border-b border-[#09226C]/10"
+        className="relative overflow-hidden bg-[#FFF9EB] border-b border-[#09226C]/10 sm:py-3"
       >
-        <div className="max-w-[1440px] mx-auto relative overflow-hidden bg-[#FFF9EB] flex items-center justify-center">
-          <img
-            src={bannerImage}
-            alt={pageTitle}
-            className={`relative z-10 w-full h-auto max-h-[400px] sm:max-h-[520px] lg:max-h-[600px] object-contain mx-auto block transition-transform duration-700 ease-out ${
-              bannerHovered ? 'scale-[1.03]' : 'scale-100'
-            }`}
-            onError={(e) => {
-              e.currentTarget.src = '/assets/theme/brush-frame-doodles.png';
-            }}
-          />
+        <div className="max-w-[1320px] mx-auto sm:px-6 lg:px-8">
+          <div className="relative overflow-hidden sm:rounded-2xl sm:border sm:border-[#09226C]/10 bg-[#FFF9EB] flex items-center justify-center">
+            <img
+              src={bannerImage}
+              alt={pageTitle}
+              className={`relative z-10 w-full aspect-[4/3] sm:aspect-[8/3] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${
+                bannerHovered ? 'scale-[1.03]' : 'scale-100'
+              }`}
+              onError={(e) => {
+                e.currentTarget.src = '/assets/theme/brush-frame-doodles.png';
+              }}
+            />
 
-          {bannerSlides.length > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={() => setBannerIdx((prev) => (prev - 1 + bannerSlides.length) % bannerSlides.length)}
-                aria-label="Previous category banner"
-                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center cursor-pointer"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setBannerIdx((prev) => (prev + 1) % bannerSlides.length)}
-                aria-label="Next category banner"
-                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center cursor-pointer"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-white/85 px-3 py-1 rounded-full shadow-xs">
-                {bannerSlides.map((_, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setBannerIdx(idx)}
-                    aria-label={`Category slide ${idx + 1}`}
-                    className={`h-2 rounded-full transition-all cursor-pointer ${
-                      idx === bannerIdx ? 'w-6 bg-[#09226C]' : 'w-2 bg-[#09226C]/30'
-                    }`}
-                  />
-                ))}
-              </div>
-            </>
-          )}
+            {bannerSlides.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setBannerIdx((prev) => (prev - 1 + bannerSlides.length) % bannerSlides.length)}
+                  aria-label="Previous category banner"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBannerIdx((prev) => (prev + 1) % bannerSlides.length)}
+                  aria-label="Next category banner"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-white/85 px-3 py-1 rounded-full shadow-xs">
+                  {bannerSlides.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setBannerIdx(idx)}
+                      aria-label={`Category slide ${idx + 1}`}
+                      className={`h-2 rounded-full transition-all cursor-pointer ${
+                        idx === bannerIdx ? 'w-6 bg-[#09226C]' : 'w-2 bg-[#09226C]/30'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </section>
       )}
@@ -969,7 +971,7 @@ export default function ShopPage({ mode = 'all' }) {
               </div>
             ) : (
               <>
-                <div className={`grid grid-cols-1 sm:grid-cols-2 ${isScopedCategoryOrStyle ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-4 sm:gap-5`}>
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${isScopedCategoryOrStyle ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-3.5 sm:gap-4`}>
                   {(() => {
                     const splitAt = products.length >= 4 ? 4 : products.length >= 2 ? 2 : products.length;
                     const firstBatch = products.slice(0, splitAt);
@@ -1038,7 +1040,7 @@ export default function ShopPage({ mode = 'all' }) {
                           Explore Offers →
                         </Link>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 sm:gap-5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4">
                         {suggestions.map((item) => (
                           <ProductCard key={`cat-suggest-${item.id}`} product={item} />
                         ))}

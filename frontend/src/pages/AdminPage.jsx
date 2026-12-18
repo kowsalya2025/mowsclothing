@@ -30,9 +30,9 @@ import {
 } from '../lib/fallbackData';
 
 const SUGGESTED_MEDIA = {
-  HERO_CAROUSEL: '1600 × 600 px (Wide Landscape · Same size for all 5 slides)',
-  MID_CAROUSEL: '1600 × 550 px (Wide Landscape · Same size for all 3 slides)',
-  CATEGORY_CAROUSEL: '1600 × 550 px (Wide Landscape · Same size for all 5 slides)',
+  HERO_CAROUSEL: '1600 × 600 px (2.66:1 Landscape · Fills 4:3 on mobile · Same size for all 5 slides)',
+  MID_CAROUSEL: '1600 × 600 px (2.66:1 Landscape · Fills 4:3 on mobile · Same size for all 3 slides)',
+  CATEGORY_CAROUSEL: '1600 × 600 px (2.66:1 Landscape · Fills 4:3 on mobile · Same size for all 5 slides)',
 };
 
 const ROUTE_PRESETS = [
