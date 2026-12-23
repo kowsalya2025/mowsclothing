@@ -37,8 +37,10 @@ import {
 
 const UNIFIED_BANNER_HINT = '1920 × 800 px (12:5 wide · auto-fits Desktop & Mobile)';
 const UNIFIED_CARD_HINT = '1000 × 1250 px (4:5 portrait · same on Desktop & Mobile)';
+const BRAND_LOGO_HINT = '640 × 350 px (or 800 × 440 px · ~16:9 wide · Transparent PNG / SVG / WebP · Ideal < 300 KB, max 8 MB)';
 
 const SUGGESTED_MEDIA = {
+  BRAND_LOGO: BRAND_LOGO_HINT,
   HERO_CAROUSEL: `${UNIFIED_BANNER_HINT} · Mobile 1080 × 1350 optional`,
   MID_CAROUSEL: `${UNIFIED_BANNER_HINT} · Mobile 1080 × 1350 optional`,
   CATEGORY_CAROUSEL: `${UNIFIED_BANNER_HINT} · Mobile 1080 × 1350 optional`,
@@ -4432,9 +4434,16 @@ export default function AdminPage() {
                 <div>
                   <h2 className="font-display text-2xl text-[#09226C]">Brand Logo &amp; Style</h2>
                   <p className="text-xs text-[#09226C]/70">
-                    Upload your own custom logo artwork anytime (transparent PNG, SVG, or WebP · recommended{' '}
-                    <strong>640 × 350 px</strong>) and toggle motion accents. Remember to click Save Store Settings & Banners below.
+                    Upload your own custom logo artwork anytime and toggle motion accents. Remember to click Save Store Settings &amp; Banners below.
                   </p>
+                  <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl bg-[#FFF9EB] border border-[#FEB50D]/60 px-3 py-1.5 text-[11px] text-[#09226C]">
+                    <span className="font-extrabold">Suggested Size &amp; Spec:</span>
+                    <span><strong>640 × 350 px</strong> (or 800 × 440 px landscape, ~16:9)</span>
+                    <span>·</span>
+                    <span><strong>Formats:</strong> Transparent PNG (recommended), SVG, WebP, JPG</span>
+                    <span>·</span>
+                    <span><strong>File Size:</strong> Ideal under <strong>300 KB</strong> (max <strong>8 MB</strong>)</span>
+                  </div>
                 </div>
                 <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FFF9EB] border border-[#09226C]/15 text-xs font-bold text-[#09226C] cursor-pointer">
                   <input
@@ -4478,6 +4487,9 @@ export default function AdminPage() {
                       className="max-h-20 w-auto object-contain"
                     />
                   </div>
+                  <p className="text-[11px] text-[#09226C]/70">
+                    Suggested: <strong>{SUGGESTED_MEDIA.BRAND_LOGO}</strong>. Use dark/full-color artwork with transparent background for light headers.
+                  </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="px-3.5 py-1.5 rounded-full bg-[#09226C] text-white text-xs font-bold cursor-pointer hover:bg-[#FEB50D] hover:text-[#09226C] transition">
                       Upload Logo File
@@ -4542,6 +4554,9 @@ export default function AdminPage() {
                       className="max-h-20 w-auto object-contain"
                     />
                   </div>
+                  <p className="text-[11px] text-[#09226C]/70">
+                    Suggested: <strong>640 × 350 px</strong> transparent <strong>PNG / SVG</strong> (&lt; 300 KB, max 8 MB) in light/white ink so it stands out on the dark navy footer.
+                  </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="px-3.5 py-1.5 rounded-full bg-[#09226C] text-white text-xs font-bold cursor-pointer hover:bg-[#FEB50D] hover:text-[#09226C] transition">
                       Upload Footer Logo
