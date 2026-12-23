@@ -37,7 +37,7 @@ function getCategoryShowcaseKey(category = '') {
 export default function ShopPage({ mode = 'all' }) {
   const { slug: collectionParam } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { collections, categories, settings, recentlyPurchased, featuredStyles, cartCount, cartSavings, setCartOpen } = useStore();
+  const { collections, categories, settings, sectionPreviews, recentlyPurchased, featuredStyles, cartCount, cartSavings, setCartOpen } = useStore();
 
   const [products, setProducts] = useState([]);
   const [facets, setFacets] = useState({
@@ -716,20 +716,25 @@ export default function ShopPage({ mode = 'all' }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {showcase.subcategories.map((sc) => {
                 const isActiveSub = selectedSub.toLowerCase() === sc.sub.toLowerCase();
+                const linkedSubImgs = sectionPreviews?.subcategories?.[showcaseKey]?.[sc.sub] || [];
+                const subImgs = [sc.img, ...linkedSubImgs].filter(Boolean);
                 return (
                   <button
                     key={sc.title}
                     type="button"
+                    onMouseEnter={() => setHoveredSubCard(sc.sub)}
+                    onMouseLeave={() => setHoveredSubCard(null)}
                     onClick={() => updateFilter('sub', isActiveSub ? '' : sc.sub)}
                     className={`group relative aspect-[4/3] rounded-2xl border overflow-hidden text-left transition-all cursor-pointer mows-card-hover bg-[#FFFDF8] ${
                       isActiveSub ? 'border-[#09226C] ring-2 ring-[#FEB50D]' : 'border-[#09226C]/12'
                     }`}
                   >
-                    <img
-                      src={sc.img}
+                    <HoverImageCarousel
+                      images={subImgs}
+                      fallbackSrc={sc.img}
                       alt={sc.title}
-                      loading="lazy"
-                      className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                      hovered={hoveredSubCard === sc.sub}
+                      className="w-full h-full object-cover object-top"
                     />
                     <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#09226C]/90 via-[#09226C]/45 to-transparent p-3 pt-10">
                       <div className="bg-white/95 backdrop-blur-xs rounded-xl px-3 py-2 text-center shadow-xs">

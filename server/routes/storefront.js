@@ -1,7 +1,7 @@
 const express = require('express');
 const { getDb, getConfig } = require('../db');
 const { sendSuccess, sendError } = require('../helpers/auth');
-const { hydrateProduct, attachProductPreviewImages, getSettingsMap } = require('../helpers/productHelper');
+const { hydrateProduct, getPreviewImagesForLink, attachProductPreviewImages, getSettingsMap } = require('../helpers/productHelper');
 
 const router = express.Router();
 
@@ -73,9 +73,77 @@ router.get('/storefront', async (req, res) => {
     });
 
     const categories = categoriesRaw.map((c) => ({ ...c, _id: undefined, id: Number(c.id) }));
-    await attachProductPreviewImages(db, collections, categories);
-
     const hydratedActive = activeProductsRaw.map((p) => hydrateProduct(p, colMap));
+    await attachProductPreviewImages(db, collections, categories, hydratedActive);
+
+    const inStockHydrated = hydratedActive.filter((p) => p.primary_image && p.total_stock > 0);
+    const colSlugMap = new Map(collections.map((c) => [String(c.slug || '').toLowerCase(), Number(c.id)]));
+
+    const safeJsonArr = (raw) => {
+      if (!raw) return [];
+      try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const shopTheLookPreviews = {};
+    safeJsonArr(settings.shop_the_look_json).forEach((item, idx) => {
+      const key = String(item?.id || idx);
+      shopTheLookPreviews[key] = getPreviewImagesForLink(
+        inStockHydrated,
+        colSlugMap,
+        item?.link_url || item?.link || '',
+        item?.offer_product_ids || []
+      );
+    });
+
+    const customerGalleryPreviews = {};
+    safeJsonArr(settings.customer_gallery_json).forEach((item, idx) => {
+      const key = String(item?.id || idx);
+      customerGalleryPreviews[key] = getPreviewImagesForLink(
+        inStockHydrated,
+        colSlugMap,
+        item?.link_url || '',
+        item?.offer_product_ids || []
+      );
+    });
+
+    const subcatDefaults = {
+      tshirts: ['Graphic', 'Casual', 'Printed', 'Oversized'],
+      bottoms: ['Cargo', 'Joggers', 'Shorts', 'Relaxed'],
+      coords: ['Striped', 'Colorblock', 'Printed', 'Set'],
+      hoodies: ['Hoodie', 'Zip', 'Sweatshirt', 'Warm'],
+    };
+    const subcatCatParam = {
+      tshirts: 't-shirts',
+      bottoms: 'bottoms',
+      coords: 'co-ords-sets',
+      hoodies: 'hoodies-sweatshirts',
+    };
+    let customSubShowcase = null;
+    try {
+      if (settings.subcategory_showcase_json) customSubShowcase = JSON.parse(settings.subcategory_showcase_json);
+    } catch {}
+    const subcategoryPreviews = {};
+    for (const [k, fallbackSubs] of Object.entries(subcatDefaults)) {
+      const list = Array.isArray(customSubShowcase?.[k]?.subcategories)
+        ? customSubShowcase[k].subcategories.map((s) => s?.sub).filter(Boolean)
+        : fallbackSubs;
+      subcategoryPreviews[k] = {};
+      for (const sub of list) {
+        subcategoryPreviews[k][sub] = getPreviewImagesForLink(
+          inStockHydrated,
+          colSlugMap,
+          `/shop?category=${subcatCatParam[k]}&sub=${encodeURIComponent(sub)}`
+        );
+      }
+    }
+
+    const promoBannerLink = String(settings.promo_banner_link || '/shop').trim() || '/shop';
+    const promoBannerPreviews = getPreviewImagesForLink(inStockHydrated, colSlugMap, promoBannerLink);
 
     const newArrivals = [...hydratedActive]
       .filter((p) => Number(p.is_new_arrival) === 1)
@@ -129,6 +197,12 @@ router.get('/storefront', async (req, res) => {
       settings,
       collections,
       categories,
+      section_previews: {
+        shop_the_look: shopTheLookPreviews,
+        customer_gallery: customerGalleryPreviews,
+        promo_banner: promoBannerPreviews,
+        subcategories: subcategoryPreviews,
+      },
       new_arrivals: newArrivals,
       featured_styles: featuredStyles,
       recently_purchased: recentlyPurchased,

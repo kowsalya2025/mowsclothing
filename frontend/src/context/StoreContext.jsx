@@ -8,6 +8,7 @@ export function StoreProvider({ children }) {
   const [settings, setSettings] = useState(FALLBACK_SETTINGS);
   const [collections, setCollections] = useState(FALLBACK_COLLECTIONS);
   const [categories, setCategories] = useState(FALLBACK_CATEGORIES);
+  const [sectionPreviews, setSectionPreviews] = useState({});
   const [newArrivals, setNewArrivals] = useState(FALLBACK_PRODUCTS);
   const [featuredStyles, setFeaturedStyles] = useState(FALLBACK_PRODUCTS);
   const [recentlyPurchased, setRecentlyPurchased] = useState(FALLBACK_PRODUCTS);
@@ -83,6 +84,7 @@ export function StoreProvider({ children }) {
       if (data?.settings) setSettings({ ...FALLBACK_SETTINGS, ...data.settings });
       if (data?.collections?.length) setCollections(data.collections);
       if (data?.categories?.length) setCategories(data.categories);
+      if (data?.section_previews) setSectionPreviews(data.section_previews);
       if (data?.new_arrivals?.length) setNewArrivals(data.new_arrivals);
       if (data?.featured_styles?.length) setFeaturedStyles(data.featured_styles);
       if (data?.recently_purchased?.length) setRecentlyPurchased(data.recently_purchased);
@@ -177,6 +179,7 @@ export function StoreProvider({ children }) {
         settings,
         collections,
         categories,
+        sectionPreviews,
         newArrivals,
         featuredStyles,
         recentlyPurchased,

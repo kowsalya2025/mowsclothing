@@ -69,14 +69,21 @@ function hydrateProduct(doc, collectionMap = new Map()) {
   };
 }
 
+function normalizeSpace(val = '') {
+  return String(val || '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function matchCategoryProduct(catName, catLink, prodCategory, prodCollectionId, collectionSlugToId) {
-  let catL = String(catName || '').trim().toLowerCase();
-  const prodCatL = String(prodCategory || '').trim().toLowerCase();
+  let catL = normalizeSpace(catName).toLowerCase();
+  const prodCatL = normalizeSpace(prodCategory).toLowerCase();
 
   if (catLink) {
     const catMatch = String(catLink).match(/[?&]category=([^&]+)/i);
     if (catMatch) {
-      catL = decodeURIComponent(catMatch[1]).toLowerCase();
+      catL = normalizeSpace(decodeURIComponent(catMatch[1].replace(/\+/g, ' '))).toLowerCase();
     } else {
       const colMatch = String(catLink).match(/\/collections\/([a-z0-9-]+)/i);
       if (colMatch) {
@@ -95,7 +102,7 @@ function matchCategoryProduct(catName, catLink, prodCategory, prodCollectionId, 
   if (catL === 'bottoms') {
     return ['cargo pants', 'joggers', 'shorts', 'relaxed pants'].includes(prodCatL) || prodCatL.includes('bottom');
   }
-  if (catL.includes('co-ord') || catL.includes('coord')) {
+  if (catL.includes('co-ord') || catL.includes('coord') || catL.includes('co-ordinated')) {
     return prodCatL.includes('co-ord') || prodCatL.includes('coord') || prodCatL.includes('set');
   }
   if (catL.includes('hoodie') || catL.includes('sweatshirt')) {
@@ -104,22 +111,94 @@ function matchCategoryProduct(catName, catLink, prodCategory, prodCollectionId, 
   return prodCatL === catL || prodCatL.includes(catL);
 }
 
-async function attachProductPreviewImages(db, collections, categories) {
-  const activeDocs = await db
-    .collection('products')
-    .find({ status: 'active' })
-    .sort({ is_new_arrival: -1, is_best_seller: -1, id: -1 })
-    .toArray();
+function getPreviewImagesForLink(inStockProducts = [], collectionSlugToId = new Map(), linkUrl = '', offerProductIds = [], limit = 8) {
+  const seen = [];
+  const addImg = (p) => {
+    const img = p?.primary_image || '';
+    if (img && !seen.includes(img)) seen.push(img);
+  };
+
+  if (Array.isArray(offerProductIds) && offerProductIds.length > 0) {
+    const byId = new Map(inStockProducts.map((p) => [Number(p.id), p]));
+    for (const rawId of offerProductIds) {
+      const p = byId.get(Number(rawId));
+      if (p) addImg(p);
+    }
+    if (seen.length > 0) return seen.slice(0, limit);
+  }
+
+  const target = normalizeSpace(linkUrl);
+  if (!target) return [];
+
+  let filtered = [...inStockProducts];
+  const colPathMatch = target.match(/\/collections\/([a-z0-9-]+)/i);
+  const queryStr = target.includes('?') ? target.slice(target.indexOf('?') + 1) : '';
+  const params = new URLSearchParams(queryStr);
+
+  const colSlug = (params.get('collection') || (colPathMatch ? colPathMatch[1] : '') || '').trim().toLowerCase();
+  if (colSlug) {
+    const cid = collectionSlugToId.get(colSlug);
+    filtered = filtered.filter((p) =>
+      cid ? Number(p.collection_id) === Number(cid) : String(p.collection_slug || '').toLowerCase() === colSlug
+    );
+  }
+
+  const catParam = params.get('category');
+  if (catParam) {
+    filtered = filtered.filter((p) =>
+      matchCategoryProduct(catParam, '', p.category, p.collection_id, collectionSlugToId)
+    );
+  }
+
+  const subParam = normalizeSpace(params.get('sub') || '').toLowerCase();
+  if (subParam) {
+    filtered = filtered.filter(
+      (p) =>
+        normalizeSpace(p.category).toLowerCase().includes(subParam) ||
+        normalizeSpace(p.fit_type).toLowerCase().includes(subParam) ||
+        normalizeSpace(p.name).toLowerCase().includes(subParam) ||
+        normalizeSpace(p.short_description).toLowerCase().includes(subParam)
+    );
+  }
+
+  if (params.get('on_sale') === '1') {
+    filtered = filtered.filter((p) => p.compare_at_price && Number(p.compare_at_price) > Number(p.price));
+  }
+  if (target.startsWith('/new-arrivals') || params.get('new_arrivals') === '1') {
+    filtered = filtered.filter((p) => Number(p.is_new_arrival) === 1);
+  }
+  if (target.startsWith('/best-sellers') || params.get('best_sellers') === '1') {
+    filtered = filtered.filter((p) => Number(p.is_best_seller) === 1 || Number(p.is_featured) === 1);
+  }
+
+  for (const p of filtered) {
+    addImg(p);
+    if (seen.length >= limit) break;
+  }
+  return seen;
+}
+
+async function attachProductPreviewImages(db, collections, categories, preloadedActiveDocs = null) {
+  const activeDocs = preloadedActiveDocs
+    ? preloadedActiveDocs
+    : await db
+        .collection('products')
+        .find({ status: 'active' })
+        .sort({ id: -1 })
+        .toArray();
 
   const available = activeDocs
     .map((p) => {
       const imgs = Array.isArray(p.images) ? [...p.images].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)) : [];
       const vars = Array.isArray(p.variants) ? p.variants : [];
-      const totalStock = vars.reduce((sum, v) => sum + Math.max(0, Number(v.stock_qty || 0)), 0);
+      const totalStock =
+        typeof p.total_stock === 'number'
+          ? p.total_stock
+          : vars.reduce((sum, v) => sum + Math.max(0, Number(v.stock_qty || 0)), 0);
       return {
         collection_id: p.collection_id ? Number(p.collection_id) : null,
         category: p.category || '',
-        primary_image: imgs[0]?.image_url || '',
+        primary_image: p.primary_image || imgs[0]?.image_url || '',
         total_stock: totalStock,
       };
     })
@@ -167,6 +246,7 @@ async function getSettingsMap(db) {
 module.exports = {
   hydrateProduct,
   matchCategoryProduct,
+  getPreviewImagesForLink,
   attachProductPreviewImages,
   getSettingsMap,
 };

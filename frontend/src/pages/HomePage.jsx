@@ -52,6 +52,7 @@ export default function HomePage() {
     settings,
     collections,
     categories,
+    sectionPreviews,
     newArrivals,
     featuredStyles,
     recentlyPurchased,
@@ -522,20 +523,23 @@ export default function HomePage() {
               </div>
 
               <div className="flex lg:grid lg:grid-cols-5 gap-4 overflow-x-auto pb-3 lg:pb-0 snap-x">
-                {collections.slice(0, 5).map((col, idx) => (
+                {collections.slice(0, 5).map((col, idx) => {
+                  const mainCover = col.image_url || '/assets/collections/mini-rebels.jpg';
+                  const styleImages = [mainCover, ...(col.preview_images || [])];
+                  return (
                   <Link
                     key={col.slug}
                     to={`/collections/${col.slug}`}
+                    onMouseEnter={() => setHoveredKey(`style-${col.slug}`)}
+                    onMouseLeave={() => setHoveredKey(null)}
                     className="group min-w-[215px] sm:min-w-[240px] lg:min-w-0 snap-start aspect-[4/5] rounded-2xl border border-[#09226C]/12 mows-card-hover relative overflow-hidden shadow-xs bg-[#FFFDF8]"
                   >
-                    <img
-                      src={col.image_url || '/assets/collections/mini-rebels.jpg'}
+                    <HoverImageCarousel
+                      images={styleImages}
+                      fallbackSrc={mainCover}
                       alt={col.name}
-                      loading="lazy"
-                      className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                      onError={(e) => {
-                        e.currentTarget.src = '/assets/collections/mini-rebels.jpg';
-                      }}
+                      hovered={hoveredKey === `style-${col.slug}`}
+                      className="w-full h-full object-cover object-top"
                     />
                     <span className="absolute top-2.5 right-2.5 text-[#FEB50D] text-sm font-bold animate-mows-twinkle z-10 drop-shadow-xs">
                       {DOODLE_ICONS[idx % DOODLE_ICONS.length] === 'crown' ? '♛' : DOODLE_ICONS[idx % DOODLE_ICONS.length] === 'sun' ? '☼' : '★'}
@@ -549,7 +553,8 @@ export default function HomePage() {
                       )}
                     </div>
                   </Link>
-                ))}
+                  );
+                })}
               </div>
             </section>
           ),
@@ -610,15 +615,27 @@ export default function HomePage() {
                         ))}
                     </h3>
                   </div>
-                  <div className="w-40 h-44 self-end rounded-2xl overflow-hidden mt-3 relative z-10 border-2 border-white shadow-sm bg-white">
-                    <img
-                      src={settings.promo_banner_image || '/assets/promo-style.jpg'}
-                      alt="Style Comfort Play"
-                      className="w-full h-full object-cover object-top group-hover:scale-110 transition-transform duration-300"
-                      onError={(e) => {
-                        e.currentTarget.src = '/assets/promo-style.jpg';
-                      }}
-                    />
+                  <div
+                    onMouseEnter={() => setHoveredKey('promo-card')}
+                    onMouseLeave={() => setHoveredKey(null)}
+                    className="w-40 h-44 self-end rounded-2xl overflow-hidden mt-3 relative z-10 border-2 border-white shadow-sm bg-white"
+                  >
+                    {(() => {
+                      const shownImgs = new Set(displayArrivals.map((p) => p.primary_image));
+                      const pool = sectionPreviews?.promo_banner || [];
+                      const nonDup = pool.filter((img) => !shownImgs.has(img));
+                      const mainPromo = settings.promo_banner_image || '/assets/promo-style.jpg';
+                      const promoImgs = [mainPromo, ...(nonDup.length > 0 ? nonDup : pool)];
+                      return (
+                        <HoverImageCarousel
+                          images={promoImgs}
+                          fallbackSrc={mainPromo}
+                          alt="Style Comfort Play"
+                          hovered={hoveredKey === 'promo-card'}
+                          className="w-full h-full object-cover object-top"
+                        />
+                      );
+                    })()}
                   </div>
                 </SmartLink>
               </div>
@@ -643,20 +660,24 @@ export default function HomePage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-                  {categories.map((cat, idx) => (
+                  {categories.map((cat, idx) => {
+                    const mainCatImg = cat.image_url || '/assets/categories/tshirts.jpg';
+                    const catImages = [mainCatImg, ...(cat.preview_images || [])];
+                    const catHoverKey = `cat-${cat.id || cat.slug || idx}`;
+                    return (
                     <SmartLink
                       key={cat.id || cat.slug}
                       to={resolveCategoryLink(cat)}
+                      onMouseEnter={() => setHoveredKey(catHoverKey)}
+                      onMouseLeave={() => setHoveredKey(null)}
                       className="group aspect-[4/5] rounded-2xl border border-[#09226C]/12 mows-card-hover relative overflow-hidden shadow-xs bg-[#FFFDF8]"
                     >
-                      <img
-                        src={cat.image_url || '/assets/categories/tshirts.jpg'}
+                      <HoverImageCarousel
+                        images={catImages}
+                        fallbackSrc={mainCatImg}
                         alt={cat.name}
-                        loading="lazy"
-                        className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                        onError={(e) => {
-                          e.currentTarget.src = '/assets/categories/tshirts.jpg';
-                        }}
+                        hovered={hoveredKey === catHoverKey}
+                        className="w-full h-full object-cover object-top"
                       />
                       <span className="absolute top-3 right-3 text-[#FEB50D] text-lg font-bold animate-mows-twinkle z-10 drop-shadow-xs">
                         {idx % 2 === 0 ? '☆' : '♛'}
@@ -677,7 +698,8 @@ export default function HomePage() {
                         </span>
                       </div>
                     </SmartLink>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
             ),
@@ -837,16 +859,21 @@ export default function HomePage() {
                       className="group rounded-3xl p-4 border border-[#09226C]/10 mows-card-hover flex flex-col justify-between shadow-xs"
                     >
                       <div className="aspect-[16/10] rounded-2xl overflow-hidden bg-[#FFFDF8] mb-4 relative flex items-center justify-center">
-                        <HoverImageCarousel
-                          images={[
-                            look.image_url || look.image,
-                            ...extractActiveBannerUrls(look.banner_images_json),
-                          ]}
-                          fallbackSrc="/assets/collections/mini-rebels.jpg"
-                          alt={look.title}
-                          hovered={hoveredKey === `look-${look.id || idx}`}
-                          className="w-full h-full object-contain"
-                        />
+                        {(() => {
+                          const mainLookImg = look.image_url || look.image || '/assets/collections/mini-rebels.jpg';
+                          const linkedImgs = sectionPreviews?.shop_the_look?.[String(look.id || idx)] || [];
+                          const customSlides = extractActiveBannerUrls(look.banner_images_json);
+                          const lookImages = [mainLookImg, ...customSlides, ...linkedImgs].filter(Boolean);
+                          return (
+                            <HoverImageCarousel
+                              images={lookImages}
+                              fallbackSrc={mainLookImg}
+                              alt={look.title}
+                              hovered={hoveredKey === `look-${look.id || idx}`}
+                              className="w-full h-full object-cover object-top"
+                            />
+                          );
+                        })()}
                         {(look.badge || look.items) && (
                           <span className="absolute bottom-2.5 left-2.5 z-10 px-3 py-1 rounded-full bg-white/95 text-[#09226C] text-[11px] font-bold shadow-xs">
                             {look.badge || look.items}
@@ -920,20 +947,26 @@ export default function HomePage() {
                     </SmartLink>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                    {galleryItems.map((g, idx) => (
+                    {galleryItems.map((g, idx) => {
+                      const mainGalImg = g.image_url || g.img || '/assets/categories/tshirts.jpg';
+                      const linkedImgs = sectionPreviews?.customer_gallery?.[String(g.id || idx)] || [];
+                      const customSlides = extractActiveBannerUrls(g.banner_images_json);
+                      const galImages = [mainGalImg, ...customSlides, ...linkedImgs].filter(Boolean);
+                      const galHoverKey = `gallery-${g.id || idx}`;
+                      return (
                       <SmartLink
                         key={g.id || idx}
                         to={resolveOptionalLink(g.link_url || '/shop', g.banner_images_json, 'gallery', idx)}
+                        onMouseEnter={() => setHoveredKey(galHoverKey)}
+                        onMouseLeave={() => setHoveredKey(null)}
                         className="group relative aspect-[4/5] rounded-2xl overflow-hidden bg-[#FFF9EB] border border-[#09226C]/12 shadow-2xs"
                       >
-                        <img
-                          src={g.image_url || g.img || '/assets/categories/tshirts.jpg'}
+                        <HoverImageCarousel
+                          images={galImages}
+                          fallbackSrc={mainGalImg}
                           alt={g.title || g.caption}
-                          loading="lazy"
-                          className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                          onError={(e) => {
-                            e.currentTarget.src = '/assets/categories/tshirts.jpg';
-                          }}
+                          hovered={hoveredKey === galHoverKey}
+                          className="w-full h-full object-cover object-top"
                         />
                         <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#09226C]/85 via-[#09226C]/35 to-transparent p-3 pt-10">
                           <span className="font-nav text-xs font-semibold text-white block">{g.title || g.caption}</span>
@@ -942,7 +975,8 @@ export default function HomePage() {
                           )}
                         </div>
                       </SmartLink>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </section>
