@@ -144,7 +144,25 @@ export default function ShopPage({ mode = 'all' }) {
   const isOfferLanding = Boolean(selectedOfferIds || isOnSaleOnly);
   const isScopedCategoryOrStyle = Boolean(selectedCategory || selectedCollection || isOfferLanding || mode !== 'all');
   const showcaseKey = getCategoryShowcaseKey(selectedCategory);
-  const showcase = showcaseKey ? CATEGORY_SHOWCASE[showcaseKey] : null;
+  const showcaseOverrides = useMemo(() => {
+    if (!settings.subcategory_showcase_json) return null;
+    try {
+      const parsed = JSON.parse(settings.subcategory_showcase_json);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }, [settings.subcategory_showcase_json]);
+  const baseShowcase = showcaseKey ? CATEGORY_SHOWCASE[showcaseKey] : null;
+  const showcase = baseShowcase
+    ? {
+        ...baseShowcase,
+        ...(showcaseOverrides?.[showcaseKey] || {}),
+        subcategories: Array.isArray(showcaseOverrides?.[showcaseKey]?.subcategories)
+          ? showcaseOverrides[showcaseKey].subcategories
+          : baseShowcase.subcategories,
+      }
+    : null;
 
   useEffect(() => {
     let active = true;
@@ -750,49 +768,28 @@ export default function ShopPage({ mode = 'all' }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {showcase.subcategories.map((sc) => {
                 const isActiveSub = selectedSub.toLowerCase() === sc.sub.toLowerCase();
-                const subL = sc.sub.toLowerCase();
-                const matchingSubImgs = products
-                  .filter(
-                    (p) =>
-                      p.total_stock !== 0 &&
-                      ((p.category || '').toLowerCase().includes(subL) ||
-                        (p.fit_type || '').toLowerCase().includes(subL) ||
-                        (p.name || '').toLowerCase().includes(subL))
-                  )
-                  .map((p) => p.primary_image);
                 return (
-                  <div
+                  <button
                     key={sc.title}
-                    role="button"
-                    tabIndex={0}
+                    type="button"
                     onClick={() => updateFilter('sub', isActiveSub ? '' : sc.sub)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        updateFilter('sub', isActiveSub ? '' : sc.sub);
-                      }
-                    }}
-                    onMouseEnter={() => setHoveredSubCard(sc.title)}
-                    onMouseLeave={() => setHoveredSubCard(null)}
-                    style={{ backgroundColor: sc.bg }}
-                    className={`group rounded-3xl p-3 border text-left transition-all cursor-pointer mows-card-hover ${
-                      isActiveSub ? 'border-[#09226C] ring-2 ring-[#FEB50D]' : 'border-[#09226C]/10'
+                    className={`group relative aspect-[4/3] rounded-2xl border overflow-hidden text-left transition-all cursor-pointer mows-card-hover bg-[#FFFDF8] ${
+                      isActiveSub ? 'border-[#09226C] ring-2 ring-[#FEB50D]' : 'border-[#09226C]/12'
                     }`}
                   >
-                    <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-white mb-2.5">
-                      <HoverImageCarousel
-                        images={[sc.img, ...matchingSubImgs]}
-                        fallbackSrc={sc.img}
-                        alt={sc.title}
-                        hovered={hoveredSubCard === sc.title}
-                        className="w-full h-full object-cover object-top"
-                      />
+                    <img
+                      src={sc.img}
+                      alt={sc.title}
+                      loading="lazy"
+                      className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#09226C]/90 via-[#09226C]/45 to-transparent p-3 pt-10">
+                      <div className="bg-white/95 backdrop-blur-xs rounded-xl px-3 py-2 text-center shadow-xs">
+                        <p className="font-display text-lg text-[#09226C] leading-none">{sc.title}</p>
+                        <p className="font-nav text-[11px] text-[#09226C]/65 mt-0.5">{sc.subtitle}</p>
+                      </div>
                     </div>
-                    <div className="bg-white/95 rounded-xl px-3 py-2 text-center shadow-2xs">
-                      <p className="font-display text-xl text-[#09226C] leading-none">{sc.title}</p>
-                      <p className="font-nav text-[11px] text-[#09226C]/65 mt-0.5">{sc.subtitle}</p>
-                    </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>

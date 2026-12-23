@@ -3852,12 +3852,59 @@ export default function AdminPage() {
                 <p className="text-[11px] text-[#09226C]/70 leading-snug">
                   Shows recently bought items from MOWS orders (or top popular picks until orders arrive).
                 </p>
+                <label className="flex items-center justify-between gap-2 cursor-pointer pt-1">
+                  <span className="font-bold text-[11px] text-[#09226C]">Exclude Just Landed Duplicates</span>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.dedupe_homepage_products !== '0'}
+                    onChange={(e) => {
+                      setSettingsDirty(true);
+                      setSettingsForm({
+                        ...settingsForm,
+                        dedupe_homepage_products: e.target.checked ? '1' : '0',
+                      });
+                    }}
+                    className="accent-[#09226C]"
+                  />
+                </label>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#09226C] mb-1">
+                    Custom Recently Purchased Products (Optional, pick up to 5)
+                  </label>
+                  <select
+                    multiple
+                    size={4}
+                    value={(() => {
+                      try {
+                        const arr = JSON.parse(settingsForm.recent_product_ids_json || '[]');
+                        return Array.isArray(arr) ? arr.map(String) : [];
+                      } catch {
+                        return [];
+                      }
+                    })()}
+                    onChange={(e) => {
+                      setSettingsDirty(true);
+                      const vals = Array.from(e.target.selectedOptions).map((o) => Number(o.value)).slice(0, 5);
+                      setSettingsForm({ ...settingsForm, recent_product_ids_json: JSON.stringify(vals) });
+                    }}
+                    className="w-full rounded-xl border border-[#09226C]/20 p-1.5 text-[11px] bg-white"
+                  >
+                    {products.filter((p) => p.status === 'active').map((p) => (
+                      <option key={p.id} value={String(p.id)}>
+                        {p.sku} — {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <DynamicLinkField
                   label="View All Link (Category / Products)"
                   value={settingsForm.recent_view_all_link ?? '/best-sellers'}
                   categories={categories}
                   collections={collections}
-                  onChange={(val) => setSettingsForm({ ...settingsForm, recent_view_all_link: val })}
+                  onChange={(val) => {
+                    setSettingsDirty(true);
+                    setSettingsForm({ ...settingsForm, recent_view_all_link: val });
+                  }}
                 />
               </div>
 

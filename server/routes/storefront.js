@@ -93,27 +93,29 @@ router.get('/storefront', async (req, res) => {
         const pid = Number(it.product_id || 0);
         if (pid > 0 && !recentIds.includes(pid)) {
           recentIds.push(pid);
-          if (recentIds.length >= 5) break;
+          if (recentIds.length >= 12) break;
         }
       }
-      if (recentIds.length >= 5) break;
+      if (recentIds.length >= 12) break;
     }
 
     const hasRecentOrders = recentIds.length > 0;
     const byId = new Map(hydratedActive.map((p) => [p.id, p]));
+    const topJustLandedIds = new Set(newArrivals.slice(0, 4).map((p) => p.id));
     const recentlyPurchased = recentIds.map((pid) => byId.get(pid)).filter(Boolean);
 
-    if (recentlyPurchased.length < 5) {
+    if (recentlyPurchased.length < 12) {
       const used = new Set(recentlyPurchased.map((p) => p.id));
       const fill = [...hydratedActive]
         .filter((p) => !used.has(p.id))
         .sort(
           (a, b) =>
+            (topJustLandedIds.has(a.id) ? 1 : 0) - (topJustLandedIds.has(b.id) ? 1 : 0) ||
             Number(b.is_best_seller || 0) - Number(a.is_best_seller || 0) ||
             Number(b.is_featured || 0) - Number(a.is_featured || 0) ||
             Number(a.id) - Number(b.id)
         )
-        .slice(0, 5 - recentlyPurchased.length);
+        .slice(0, 12 - recentlyPurchased.length);
       recentlyPurchased.push(...fill);
     }
 

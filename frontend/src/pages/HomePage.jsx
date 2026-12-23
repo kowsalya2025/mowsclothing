@@ -52,11 +52,39 @@ export default function HomePage() {
     hasRecentOrders,
     loading: storeLoading,
   } = useStore();
-  const displayArrivals = newArrivals.slice(0, 4);
-  const justLandedIds = new Set(displayArrivals.map((p) => Number(p.id)));
-  const recentPool = recentlyPurchased?.length ? recentlyPurchased : featuredStyles?.length ? featuredStyles : newArrivals;
-  const dedupedRecent = recentPool.filter((p) => !justLandedIds.has(Number(p.id)));
-  const displayRecent = (dedupedRecent.length >= 4 ? dedupedRecent : recentPool).slice(0, 5);
+  const displayArrivals = useMemo(() => {
+    const allPool = newArrivals?.length ? newArrivals : featuredStyles || [];
+    if (settings.just_landed_ids_json) {
+      try {
+        const picked = JSON.parse(settings.just_landed_ids_json);
+        if (Array.isArray(picked) && picked.length > 0) {
+          const pickedSet = picked.map(Number);
+          const custom = pickedSet.map((id) => allPool.find((p) => Number(p.id) === id)).filter(Boolean);
+          if (custom.length > 0) return custom.slice(0, 4);
+        }
+      } catch {}
+    }
+    return allPool.slice(0, 4);
+  }, [newArrivals, featuredStyles, settings.just_landed_ids_json]);
+
+  const displayRecent = useMemo(() => {
+    const justLandedIds = new Set(displayArrivals.map((p) => Number(p.id)));
+    const allPool = recentlyPurchased?.length ? recentlyPurchased : featuredStyles?.length ? featuredStyles : newArrivals;
+    if (settings.recent_product_ids_json) {
+      try {
+        const picked = JSON.parse(settings.recent_product_ids_json);
+        if (Array.isArray(picked) && picked.length > 0) {
+          const pickedSet = picked.map(Number);
+          const poolAll = [...(recentlyPurchased || []), ...(featuredStyles || []), ...(newArrivals || [])];
+          const custom = pickedSet.map((id) => poolAll.find((p) => Number(p.id) === id)).filter(Boolean);
+          if (custom.length > 0) return custom.slice(0, 5);
+        }
+      } catch {}
+    }
+    const dedupe = settings.dedupe_homepage_products !== '0';
+    const filtered = dedupe ? allPool.filter((p) => !justLandedIds.has(Number(p.id))) : allPool;
+    return (filtered.length >= 4 ? filtered : allPool).slice(0, 5);
+  }, [displayArrivals, recentlyPurchased, featuredStyles, newArrivals, settings.recent_product_ids_json, settings.dedupe_homepage_products]);
   const shopTheLookItems = parseJsonList(settings.shop_the_look_json, DEFAULT_SHOP_THE_LOOK);
   const galleryItems = parseJsonList(settings.customer_gallery_json, DEFAULT_CUSTOMER_GALLERY);
 
@@ -472,44 +500,34 @@ export default function HomePage() {
               </div>
 
               <div className="flex lg:grid lg:grid-cols-5 gap-4 overflow-x-auto pb-3 lg:pb-0 snap-x">
-                {collections.slice(0, 5).map((col, idx) => {
-                  const styleProductImages = Array.isArray(col.preview_images)
-                    ? col.preview_images
-                    : FALLBACK_PRODUCTS.filter((p) => p.collection_slug === col.slug && p.total_stock !== 0).map(
-                        (p) => p.primary_image
-                      );
-                  return (
+                {collections.slice(0, 5).map((col, idx) => (
                   <Link
                     key={col.slug}
                     to={`/collections/${col.slug}`}
-                    onMouseEnter={() => setHoveredKey(`col-${col.slug}`)}
-                    onMouseLeave={() => setHoveredKey(null)}
-                    className="group min-w-[215px] sm:min-w-[230px] lg:min-w-0 snap-start rounded-3xl p-3.5 border border-[#09226C]/10 mows-card-hover flex flex-col items-center text-center relative overflow-hidden shadow-2xs"
-                    style={{ backgroundColor: col.bg_color || '#FFF4D6' }}
+                    className="group min-w-[215px] sm:min-w-[240px] lg:min-w-0 snap-start aspect-[4/5] rounded-2xl border border-[#09226C]/12 mows-card-hover relative overflow-hidden shadow-xs bg-[#FFFDF8]"
                   >
-                    <span className="absolute top-3 right-3 text-[#09226C]/70 text-sm font-bold animate-mows-twinkle z-10">
+                    <img
+                      src={col.image_url || '/assets/collections/mini-rebels.jpg'}
+                      alt={col.name}
+                      loading="lazy"
+                      className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                      onError={(e) => {
+                        e.currentTarget.src = '/assets/collections/mini-rebels.jpg';
+                      }}
+                    />
+                    <span className="absolute top-2.5 right-2.5 text-[#FEB50D] text-sm font-bold animate-mows-twinkle z-10 drop-shadow-xs">
                       {DOODLE_ICONS[idx % DOODLE_ICONS.length] === 'crown' ? '♛' : DOODLE_ICONS[idx % DOODLE_ICONS.length] === 'sun' ? '☼' : '★'}
                     </span>
-
-                    <div className="w-full aspect-[4/5] rounded-2xl bg-white/75 overflow-hidden mb-3">
-                      <HoverImageCarousel
-                        images={[col.image_url, ...styleProductImages]}
-                        fallbackSrc="/assets/collections/mini-rebels.jpg"
-                        alt={col.name}
-                        hovered={hoveredKey === `col-${col.slug}`}
-                        className="w-full h-full object-cover object-top"
-                      />
-                    </div>
-
-                    <div className="bg-white px-4 py-1 rounded-2xl shadow-2xs border border-[#09226C]/10 -mt-6 relative z-10 transition-transform duration-300 group-hover:-translate-y-1">
-                      <h3 className="font-display text-lg sm:text-xl text-[#09226C] leading-tight">
+                    <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#09226C]/90 via-[#09226C]/50 to-transparent px-3.5 pb-3 pt-10 text-center">
+                      <span className="inline-block px-3.5 py-1 rounded-full bg-white/95 text-[#09226C] font-display text-base sm:text-lg leading-tight shadow-xs">
                         {col.name}
-                      </h3>
+                      </span>
+                      {col.tagline && (
+                        <p className="text-[11px] font-semibold text-white/90 mt-1 line-clamp-1">{col.tagline}</p>
+                      )}
                     </div>
-                    <p className="text-xs font-semibold text-[#09226C]/75 mt-2">{col.tagline}</p>
                   </Link>
-                  );
-                })}
+                ))}
               </div>
             </section>
           ),
@@ -603,56 +621,41 @@ export default function HomePage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-                  {categories.map((cat, idx) => {
-                    const catL = (cat.name || '').toLowerCase();
-                    const catProductImages = Array.isArray(cat.preview_images)
-                      ? cat.preview_images
-                      : FALLBACK_PRODUCTS.filter((p) => {
-                          if (p.total_stock === 0) return false;
-                          const pc = (p.category || '').toLowerCase();
-                          if (catL.includes('t-shirt') || catL.includes('tshirt')) return pc.includes('t-shirt');
-                          if (catL.includes('bottom')) return ['cargo pants', 'joggers', 'shorts', 'relaxed pants'].includes(pc);
-                          if (catL.includes('co-ord') || catL.includes('coord')) return pc.includes('co-ord') || pc.includes('set');
-                          if (catL.includes('hoodie')) return pc.includes('hoodie') || pc.includes('sweatshirt');
-                          return pc.includes(catL);
-                        }).map((p) => p.primary_image);
-                    return (
+                  {categories.map((cat, idx) => (
                     <SmartLink
                       key={cat.id || cat.slug}
                       to={resolveCategoryLink(cat)}
-                      onMouseEnter={() => setHoveredKey(`cat-${cat.id || cat.slug}`)}
-                      onMouseLeave={() => setHoveredKey(null)}
-                      style={{ backgroundColor: cat.bg_color || (idx % 2 === 0 ? '#EAF1FB' : '#FFF6DC') }}
-                      className="group rounded-3xl p-3.5 sm:p-4 border border-[#09226C]/10 mows-card-hover flex flex-col justify-between relative overflow-hidden shadow-2xs"
+                      className="group aspect-[4/5] rounded-2xl border border-[#09226C]/12 mows-card-hover relative overflow-hidden shadow-xs bg-[#FFFDF8]"
                     >
-                      <span className="absolute top-3 right-3 text-[#FEB50D] text-lg font-bold animate-mows-twinkle z-10">
+                      <img
+                        src={cat.image_url || '/assets/categories/tshirts.jpg'}
+                        alt={cat.name}
+                        loading="lazy"
+                        className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                        onError={(e) => {
+                          e.currentTarget.src = '/assets/categories/tshirts.jpg';
+                        }}
+                      />
+                      <span className="absolute top-3 right-3 text-[#FEB50D] text-lg font-bold animate-mows-twinkle z-10 drop-shadow-xs">
                         {idx % 2 === 0 ? '☆' : '♛'}
                       </span>
-                      <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-white/85 mb-3">
-                        <HoverImageCarousel
-                          images={[cat.image_url, ...catProductImages]}
-                          fallbackSrc="/assets/categories/tshirts.jpg"
-                          alt={cat.name}
-                          hovered={hoveredKey === `cat-${cat.id || cat.slug}`}
-                          className="w-full h-full object-cover object-top"
-                        />
-                      </div>
-                      <div className="bg-white/95 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-2xs border border-[#09226C]/5">
-                        <div className="min-w-0">
-                          <h3 className="font-display text-xl sm:text-2xl text-[#09226C] leading-none truncate">
-                            {cat.name}
-                          </h3>
-                          <p className="font-nav text-[11px] font-medium text-[#09226C]/65 mt-1 truncate">
-                            {cat.tagline || 'Shop Now →'}
-                          </p>
+                      <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#09226C]/88 via-[#09226C]/45 to-transparent p-3.5 pt-12">
+                        <div className="bg-white/95 backdrop-blur-xs rounded-2xl px-3.5 py-2 flex items-center justify-between gap-2 shadow-xs border border-[#09226C]/8">
+                          <div className="min-w-0">
+                            <h3 className="font-display text-lg sm:text-xl text-[#09226C] leading-none truncate">
+                              {cat.name}
+                            </h3>
+                            <p className="font-nav text-[11px] font-medium text-[#09226C]/65 mt-1 truncate">
+                              {cat.tagline || 'Shop Now →'}
+                            </p>
+                          </div>
+                          <span className="w-7 h-7 rounded-full bg-[#FFF9EB] text-[#09226C] group-hover:bg-[#FEB50D] flex items-center justify-center shrink-0 transition-colors">
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </span>
                         </div>
-                        <span className="w-8 h-8 rounded-full bg-[#FFF9EB] text-[#09226C] group-hover:bg-[#FEB50D] flex items-center justify-center shrink-0 transition-colors">
-                          <ArrowRight className="w-4 h-4" />
-                        </span>
                       </div>
                     </SmartLink>
-                    );
-                  })}
+                  ))}
                 </div>
               </section>
             ),
@@ -883,24 +886,21 @@ export default function HomePage() {
                       <SmartLink
                         key={g.id || idx}
                         to={resolveOptionalLink(g.link_url || '/shop', g.banner_images_json, 'gallery', idx)}
-                        onMouseEnter={() => setHoveredKey(`gal-${g.id || idx}`)}
-                        onMouseLeave={() => setHoveredKey(null)}
-                        className="group relative aspect-square rounded-2xl overflow-hidden bg-[#FFF9EB] border border-[#09226C]/10"
+                        className="group relative aspect-[4/5] rounded-2xl overflow-hidden bg-[#FFF9EB] border border-[#09226C]/12 shadow-2xs"
                       >
-                        <HoverImageCarousel
-                          images={[
-                            g.image_url || g.img,
-                            ...extractActiveBannerUrls(g.banner_images_json),
-                          ]}
-                          fallbackSrc="/assets/categories/tshirts.jpg"
+                        <img
+                          src={g.image_url || g.img || '/assets/categories/tshirts.jpg'}
                           alt={g.title || g.caption}
-                          hovered={hoveredKey === `gal-${g.id || idx}`}
-                          className="w-full h-full object-cover object-top"
+                          loading="lazy"
+                          className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                          onError={(e) => {
+                            e.currentTarget.src = '/assets/categories/tshirts.jpg';
+                          }}
                         />
-                        <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#09226C]/80 via-[#09226C]/35 to-transparent p-3">
-                          <span className="font-nav text-xs font-medium text-white block">{g.title || g.caption}</span>
+                        <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#09226C]/85 via-[#09226C]/35 to-transparent p-3 pt-10">
+                          <span className="font-nav text-xs font-semibold text-white block">{g.title || g.caption}</span>
                           {g.subtitle && (
-                            <span className="text-[10px] text-white/80 block">{g.subtitle}</span>
+                            <span className="text-[10px] text-white/85 block">{g.subtitle}</span>
                           )}
                         </div>
                       </SmartLink>

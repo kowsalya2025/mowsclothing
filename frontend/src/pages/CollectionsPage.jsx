@@ -38,13 +38,15 @@ export default function CollectionsPage() {
               style={{ backgroundColor: col.bg_color || '#FFF4D6' }}
             >
               <div>
-                <div className="aspect-[16/10] rounded-2xl bg-white/70 mb-5 overflow-hidden">
-                  <HoverImageCarousel
-                    images={[col.image_url, ...styleImages]}
-                    fallbackSrc="/assets/collections/mini-rebels.jpg"
+                <div className="aspect-[4/5] rounded-2xl bg-white/70 mb-5 overflow-hidden">
+                  <img
+                    src={col.image_url || '/assets/collections/mini-rebels.jpg'}
                     alt={col.name}
-                    hovered={hoveredSlug === col.slug}
-                    className="w-full h-full object-cover object-top"
+                    loading="lazy"
+                    className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                    onError={(e) => {
+                      e.currentTarget.src = '/assets/collections/mini-rebels.jpg';
+                    }}
                   />
                 </div>
               <div className="flex items-center justify-between gap-2">
