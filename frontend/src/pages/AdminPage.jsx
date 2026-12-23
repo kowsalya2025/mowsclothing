@@ -948,6 +948,20 @@ export default function AdminPage() {
   const [customers, setCustomers] = useState([]);
   const [engagement, setEngagement] = useState({ subscribers: [], messages: [] });
   const [adminReviews, setAdminReviews] = useState([]);
+  const [adminReviewForm, setAdminReviewForm] = useState({
+    product_id: '',
+    user_name: '',
+    user_email: '',
+    rating: 5,
+    title: '',
+    comment: '',
+    created_at: new Date().toISOString().slice(0, 10),
+    verified_purchase: true,
+    status: 'approved',
+    images: [],
+  });
+  const [adminReviewImgUrlDraft, setAdminReviewImgUrlDraft] = useState('');
+  const [adminReviewSaving, setAdminReviewSaving] = useState(false);
   const [campaignsData, setCampaignsData] = useState({ smtp_configured: false, campaigns: [] });
   const [campaignForm, setCampaignForm] = useState({
     campaign_type: 'offer',
@@ -5339,20 +5353,238 @@ export default function AdminPage() {
           </div>
 
           {/* Product Reviews Moderation Panel */}
-          <div className="bg-white rounded-3xl border border-[#09226C]/10 p-6 space-y-3">
+          <div className="bg-white rounded-3xl border border-[#09226C]/10 p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-2xl text-[#09226C]">
                   Customer Product Reviews ({adminReviews.length})
                 </h2>
                 <p className="text-xs text-[#09226C]/65">
-                  Verified buyers can add reviews only once delivered. Approve, hide, or remove reviews anytime.
+                  Add customer reviews with photos on behalf of buyers, or approve/hide submitted reviews anytime.
                 </p>
               </div>
               <span className="px-3 py-1 rounded-full bg-[#FFF4D6] text-xs font-bold text-[#09226C]">
                 {adminReviews.filter((r) => r.status === 'pending').length} Pending Approval
               </span>
             </div>
+
+            {/* Admin Multi-User Review Creator */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setAdminReviewSaving(true);
+                setError('');
+                try {
+                  await apiRequest('/admin/reviews', {
+                    method: 'POST',
+                    body: JSON.stringify(adminReviewForm),
+                  });
+                  setAdminReviewForm((prev) => ({
+                    ...prev,
+                    user_name: '',
+                    user_email: '',
+                    title: '',
+                    comment: '',
+                    images: [],
+                  }));
+                  setAdminReviewImgUrlDraft('');
+                  await loadAll();
+                  showToast('Customer review with images added!');
+                } catch (err) {
+                  setError(err.message);
+                } finally {
+                  setAdminReviewSaving(false);
+                }
+              }}
+              className="rounded-2xl border border-[#FEB50D]/60 bg-[#FFFDF8] p-4 space-y-3 text-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-extrabold uppercase tracking-wider text-[#09226C]">
+                  + Add Multi-User Review with Photos (Admin)
+                </p>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setAdminReviewForm((f) => ({ ...f, rating: n }))}
+                      aria-label={`Admin review ${n} stars`}
+                      className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
+                        n <= Number(adminReviewForm.rating) ? 'text-[#FEB50D] text-sm' : 'text-gray-300 text-sm'
+                      }`}
+                    >
+                      ★
+                    </button>
+                  ))}
+                  <span className="ml-1 font-bold text-[#09226C]">{adminReviewForm.rating}/5</span>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-4 gap-3">
+                <label className="block sm:col-span-2">
+                  <span className="font-bold text-[#09226C] block mb-1">Product *</span>
+                  <select
+                    required
+                    value={adminReviewForm.product_id}
+                    onChange={(e) => setAdminReviewForm((f) => ({ ...f, product_id: e.target.value }))}
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 bg-white"
+                  >
+                    <option value="">Select a product...</option>
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.sku || `#${p.id}`})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="font-bold text-[#09226C] block mb-1">Customer Name *</span>
+                  <input
+                    required
+                    value={adminReviewForm.user_name}
+                    onChange={(e) => setAdminReviewForm((f) => ({ ...f, user_name: e.target.value }))}
+                    placeholder="e.g. Priya Sundaram"
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 bg-white"
+                  />
+                </label>
+                <label className="block">
+                  <span className="font-bold text-[#09226C] block mb-1">Review Date</span>
+                  <input
+                    type="date"
+                    value={adminReviewForm.created_at}
+                    onChange={(e) => setAdminReviewForm((f) => ({ ...f, created_at: e.target.value }))}
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 bg-white"
+                  />
+                </label>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-3">
+                <input
+                  value={adminReviewForm.title}
+                  onChange={(e) => setAdminReviewForm((f) => ({ ...f, title: e.target.value }))}
+                  placeholder="Headline (e.g. Super soft & holds color after washes!)"
+                  className="sm:col-span-2 w-full rounded-xl border border-[#09226C]/20 px-3 py-2 bg-white"
+                />
+                <input
+                  type="email"
+                  value={adminReviewForm.user_email}
+                  onChange={(e) => setAdminReviewForm((f) => ({ ...f, user_email: e.target.value }))}
+                  placeholder="Customer email (optional)"
+                  className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 bg-white"
+                />
+              </div>
+
+              <textarea
+                required
+                rows={2}
+                value={adminReviewForm.comment}
+                onChange={(e) => setAdminReviewForm((f) => ({ ...f, comment: e.target.value }))}
+                placeholder="Write customer feedback (fabric feel, fit for age, print quality)..."
+                className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 bg-white"
+              />
+
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="px-3 py-1.5 rounded-full bg-[#09226C] text-white font-bold cursor-pointer hover:bg-[#FEB50D] hover:text-[#09226C] transition">
+                    + Upload Review Images (up to 6)
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={(adminReviewForm.images?.length || 0) >= 6}
+                      className="hidden"
+                      onChange={async (e) => {
+                        const files = Array.from(e.target.files || []).slice(0, 6 - (adminReviewForm.images?.length || 0));
+                        e.target.value = '';
+                        for (const file of files) {
+                          await handleUploadImage(
+                            file,
+                            'reviews',
+                            (url) =>
+                              setAdminReviewForm((f) => ({
+                                ...f,
+                                images: [...(f.images || []), url].slice(0, 6),
+                              })),
+                            true
+                          );
+                        }
+                      }}
+                    />
+                  </label>
+                  <input
+                    value={adminReviewImgUrlDraft}
+                    onChange={(e) => setAdminReviewImgUrlDraft(e.target.value)}
+                    placeholder="Or paste image URL & click Add..."
+                    className="flex-1 min-w-44 rounded-xl border border-[#09226C]/20 px-3 py-1.5 bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const u = adminReviewImgUrlDraft.trim();
+                      if (!u) return;
+                      setAdminReviewForm((f) => ({ ...f, images: [...(f.images || []), u].slice(0, 6) }));
+                      setAdminReviewImgUrlDraft('');
+                    }}
+                    className="px-3 py-1.5 rounded-full border border-[#09226C]/25 font-bold text-[#09226C] bg-white hover:bg-[#FFF4D6] cursor-pointer"
+                  >
+                    + Add URL
+                  </button>
+                </div>
+
+                {(adminReviewForm.images?.length || 0) > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {adminReviewForm.images.map((url, idx) => (
+                      <div key={url + idx} className="relative w-14 h-14 rounded-xl overflow-hidden border border-[#09226C]/15 bg-white">
+                        <img src={url} alt={`Admin review attachment ${idx + 1}`} className="w-full h-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAdminReviewForm((f) => ({
+                              ...f,
+                              images: (f.images || []).filter((_, i) => i !== idx),
+                            }))
+                          }
+                          aria-label="Remove attachment"
+                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 text-white text-[10px] flex items-center justify-center cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="inline-flex items-center gap-1.5 font-semibold text-[#09226C] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(adminReviewForm.verified_purchase)}
+                      onChange={(e) => setAdminReviewForm((f) => ({ ...f, verified_purchase: e.target.checked }))}
+                      className="accent-[#09226C]"
+                    />
+                    Show &ldquo;Verified Purchase&rdquo; Badge
+                  </label>
+                  <select
+                    value={adminReviewForm.status}
+                    onChange={(e) => setAdminReviewForm((f) => ({ ...f, status: e.target.value }))}
+                    className="rounded-xl border border-[#09226C]/20 px-2.5 py-1 bg-white font-semibold text-[#09226C]"
+                  >
+                    <option value="approved">Publish Immediately</option>
+                    <option value="pending">Save as Pending</option>
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  disabled={adminReviewSaving}
+                  className="px-5 py-2 rounded-full bg-[#09226C] text-white font-bold hover:bg-[#FEB50D] hover:text-[#09226C] cursor-pointer disabled:opacity-50"
+                >
+                  {adminReviewSaving ? 'Saving Review...' : 'Add Customer Review'}
+                </button>
+              </div>
+            </form>
+
             {adminReviews.length === 0 ? (
               <p className="text-xs text-[#09226C]/65">No customer reviews submitted yet.</p>
             ) : (
@@ -5377,6 +5609,18 @@ export default function AdminPage() {
                     </div>
                     {rev.title && <p className="font-semibold text-[#09226C]">{rev.title}</p>}
                     <p className="text-[#09226C]/80">{rev.comment}</p>
+                    {Array.isArray(rev.images) && rev.images.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {rev.images.map((imgUrl, idx) => (
+                          <img
+                            key={imgUrl + idx}
+                            src={imgUrl}
+                            alt={`Review photo ${idx + 1}`}
+                            className="w-11 h-11 rounded-lg object-cover border border-[#09226C]/15 bg-white"
+                          />
+                        ))}
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#09226C]/65">
                       <span>By {rev.user_name} ({rev.order_number})</span>
                       <div className="flex gap-1.5">

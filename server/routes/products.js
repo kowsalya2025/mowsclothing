@@ -1,7 +1,22 @@
 const express = require('express');
+const multer = require('multer');
+const { Binary } = require('mongodb');
 const { getDb, nextId } = require('../db');
 const { cleanString, currentUser, requireUser, sendSuccess, sendError } = require('../helpers/auth');
 const { hydrateProduct, getCatalogRules, getSettingsMap } = require('../helpers/productHelper');
+
+const reviewUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 6 * 1024 * 1024 },
+});
+
+function sanitizeReviewImages(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((u) => cleanString(u, 500))
+    .filter((u) => u && (/^(\/api\/media\/|\/assets\/|https?:\/\/)/i.test(u)))
+    .slice(0, 4);
+}
 
 async function findDeliveredOrderForProduct(db, authUser, productId) {
   if (!authUser || !productId) return null;
@@ -458,6 +473,7 @@ router.post('/products/:slug/reviews', requireUser, async (req, res) => {
 
     const requiresApproval = settings.reviews_require_approval === '1';
     const reviewStatus = requiresApproval ? 'pending' : 'approved';
+    const images = sanitizeReviewImages(req.body?.images);
     const doc = {
       id: await nextId(db, 'reviews'),
       product_id: Number(prodDoc.id),
@@ -471,6 +487,7 @@ router.post('/products/:slug/reviews', requireUser, async (req, res) => {
       rating,
       title,
       comment,
+      images,
       status: reviewStatus,
       verified_purchase: true,
       created_at: new Date().toISOString(),
@@ -488,6 +505,32 @@ router.post('/products/:slug/reviews', requireUser, async (req, res) => {
       },
       201
     );
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.post('/reviews/upload', requireUser, reviewUpload.single('image'), async (req, res) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return sendError(res, 'No review image provided.', 400);
+    }
+    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowedMimes.includes(req.file.mimetype)) {
+      return sendError(res, 'Unsupported image type. Allowed: JPG, PNG, WebP, GIF.', 422);
+    }
+    const db = await getDb();
+    const id = await nextId(db, 'media');
+    await db.collection('media').insertOne({
+      id,
+      folder: 'reviews',
+      original_name: req.file.originalname,
+      mime_type: req.file.mimetype,
+      size: req.file.size,
+      data: new Binary(req.file.buffer),
+      created_at: new Date().toISOString(),
+    });
+    return sendSuccess(res, { url: `/api/media/${id}` }, 201);
   } catch (err) {
     return sendError(res, err.message, 500);
   }

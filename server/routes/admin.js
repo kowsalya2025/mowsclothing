@@ -1060,12 +1060,79 @@ router.get('/admin/reviews', async (req, res) => {
           ...r,
           _id: undefined,
           id: Number(r.id),
+          images: Array.isArray(r.images) ? r.images : [],
           product_name: r.product_name || prod?.name || `Product #${r.product_id}`,
           product_slug: r.product_slug || prod?.slug || '',
           product_sku: prod?.sku || '',
         };
       })
     );
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.post('/admin/reviews', async (req, res) => {
+  try {
+    const db = await getDb();
+    const productId = Number(req.body?.product_id || 0);
+    if (!productId) return sendError(res, 'Please select a product.', 422);
+
+    const prod = await db.collection('products').findOne({ id: productId });
+    if (!prod) return sendError(res, 'Selected product not found.', 404);
+
+    const userName = cleanString(req.body?.user_name || '', 100);
+    if (userName.length < 2) {
+      return sendError(res, 'Please enter the customer name (minimum 2 characters).', 422);
+    }
+    const userEmail = cleanString(req.body?.user_email || '', 180).toLowerCase();
+    const rating = Math.round(Number(req.body?.rating || 5));
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+      return sendError(res, 'Rating must be between 1 and 5.', 422);
+    }
+    const title = cleanString(req.body?.title || '', 120);
+    const comment = cleanString(req.body?.comment || '', 1000);
+    if (comment.length < 3) {
+      return sendError(res, 'Please enter a review comment (minimum 3 characters).', 422);
+    }
+
+    const images = Array.isArray(req.body?.images)
+      ? req.body.images
+          .map((u) => cleanString(u, 500))
+          .filter((u) => u && /^(\/api\/media\/|\/assets\/|https?:\/\/)/i.test(u))
+          .slice(0, 6)
+      : [];
+
+    const verifiedPurchase = req.body?.verified_purchase !== false;
+    const status = ['approved', 'pending', 'rejected'].includes(req.body?.status)
+      ? req.body.status
+      : 'approved';
+    const rawDate = cleanString(req.body?.created_at || '', 40);
+    const parsedDate = rawDate && !Number.isNaN(Date.parse(rawDate)) ? new Date(rawDate).toISOString() : new Date().toISOString();
+
+    const doc = {
+      id: await nextId(db, 'reviews'),
+      product_id: Number(prod.id),
+      product_name: prod.name,
+      product_slug: prod.slug,
+      user_id: 0,
+      user_name: userName,
+      user_email: userEmail,
+      order_id: 0,
+      order_number: cleanString(req.body?.order_number || '', 60) || (verifiedPurchase ? 'Verified Store Buyer' : 'Customer Feedback'),
+      rating,
+      title,
+      comment,
+      images,
+      status,
+      verified_purchase: verifiedPurchase,
+      created_by_admin: true,
+      created_at: parsedDate,
+    };
+
+    await db.collection('reviews').insertOne(doc);
+    await logAudit(db, req.authUser, 'review.create', `${prod.name} (${userName})`, `${rating} stars, ${images.length} images`);
+    return sendSuccess(res, { review: { ...doc, _id: undefined } }, 201);
   } catch (err) {
     return sendError(res, err.message, 500);
   }

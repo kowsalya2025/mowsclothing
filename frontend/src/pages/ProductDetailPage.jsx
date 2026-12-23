@@ -39,7 +39,9 @@ export default function ProductDetailPage() {
   const [reviewStats, setReviewStats] = useState({ average_rating: 0, review_count: 0, reviews_enabled: true });
   const [canReview, setCanReview] = useState(false);
   const [alreadyReviewed, setAlreadyReviewed] = useState(false);
-  const [reviewForm, setReviewForm] = useState({ rating: 5, title: '', comment: '' });
+  const [reviewForm, setReviewForm] = useState({ rating: 5, title: '', comment: '', images: [] });
+  const [reviewPhotoUploading, setReviewPhotoUploading] = useState(false);
+  const [reviewPhotoPreview, setReviewPhotoPreview] = useState('');
   const [reviewMsg, setReviewMsg] = useState({ type: '', text: '' });
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -830,6 +832,67 @@ export default function ProductDetailPage() {
                 placeholder="Share quality, fit, and wash feedback..."
                 className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
               />
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#09226C]/20 bg-white text-[11px] font-bold text-[#09226C] hover:bg-[#FFF9EB] cursor-pointer">
+                    <span>{reviewPhotoUploading ? 'Uploading...' : '+ Add Photos (Optional, up to 4)'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={reviewPhotoUploading || (reviewForm.images?.length || 0) >= 4}
+                      className="hidden"
+                      onChange={async (e) => {
+                        const files = Array.from(e.target.files || []).slice(0, 4 - (reviewForm.images?.length || 0));
+                        e.target.value = '';
+                        if (files.length === 0) return;
+                        setReviewPhotoUploading(true);
+                        try {
+                          for (const file of files) {
+                            const fd = new FormData();
+                            fd.append('image', file);
+                            const up = await apiRequest('/reviews/upload', { method: 'POST', body: fd });
+                            if (up?.url) {
+                              setReviewForm((f) => ({ ...f, images: [...(f.images || []), up.url].slice(0, 4) }));
+                            }
+                          }
+                        } catch (err) {
+                          setReviewMsg({ type: 'err', text: err.message });
+                        } finally {
+                          setReviewPhotoUploading(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  {(reviewForm.images?.length || 0) > 0 && (
+                    <span className="text-[11px] text-[#09226C]/60 font-semibold">
+                      {reviewForm.images.length}/4 photos attached
+                    </span>
+                  )}
+                </div>
+                {(reviewForm.images?.length || 0) > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {reviewForm.images.map((imgUrl, idx) => (
+                      <div key={imgUrl + idx} className="relative w-14 h-14 rounded-xl overflow-hidden border border-[#09226C]/15 bg-white">
+                        <img src={imgUrl} alt={`Review upload ${idx + 1}`} className="w-full h-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReviewForm((f) => ({
+                              ...f,
+                              images: (f.images || []).filter((_, i) => i !== idx),
+                            }))
+                          }
+                          aria-label="Remove review photo"
+                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 text-white text-[10px] flex items-center justify-center cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
               <button
                 type="submit"
                 disabled={reviewSubmitting}
@@ -870,12 +933,26 @@ export default function ProductDetailPage() {
                         />
                       ))}
                     </div>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                      ✓ Verified Purchase
+                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${rev.verified_purchase ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-[#FFF4D6] text-[#09226C] border-[#FEB50D]/50'}`}>
+                      {rev.verified_purchase ? '✓ Verified Purchase' : 'Customer Review'}
                     </span>
                   </div>
                   {rev.title && <p className="font-bold text-sm text-[#09226C]">{rev.title}</p>}
                   <p className="text-xs text-[#09226C]/80 leading-relaxed">{rev.comment}</p>
+                  {Array.isArray(rev.images) && rev.images.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {rev.images.map((imgUrl, idx) => (
+                        <button
+                          key={imgUrl + idx}
+                          type="button"
+                          onClick={() => setReviewPhotoPreview(imgUrl)}
+                          className="w-16 h-16 rounded-xl overflow-hidden border border-[#09226C]/15 bg-white cursor-zoom-in hover:scale-105 transition"
+                        >
+                          <img src={imgUrl} alt={`Customer photo ${idx + 1} by ${rev.user_name}`} className="w-full h-full object-cover" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <p className="text-[11px] text-[#09226C]/55">
                     {rev.user_name} · {String(rev.created_at || '').slice(0, 10)}
                   </p>
@@ -885,6 +962,30 @@ export default function ProductDetailPage() {
           )}
         </section>
       )}
+
+      {reviewPhotoPreview &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-1000 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setReviewPhotoPreview('')}
+          >
+            <button
+              type="button"
+              onClick={() => setReviewPhotoPreview('')}
+              aria-label="Close review photo"
+              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white text-[#09226C] flex items-center justify-center shadow-lg cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <img
+              src={reviewPhotoPreview}
+              alt="Customer review photo enlarged"
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-full max-h-[85vh] rounded-2xl object-contain shadow-2xl"
+            />
+          </div>,
+          document.body
+        )}
 
       {/* Customers Who Purchased This Also Liked */}
       {alsoLiked.length > 0 && (
