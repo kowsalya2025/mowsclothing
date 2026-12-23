@@ -29,7 +29,7 @@ import { buildWhatsAppUrl, WhatsAppIcon } from '../components/WhatsAppIcon';
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { addToCart, toggleWishlist, isWishlisted, settings } = useStore();
+  const { addToCart, toggleWishlist, isWishlisted, settings, recordViewedProduct } = useStore();
 
   const [product, setProduct] = useState(null);
   const [related, setRelated] = useState([]);
@@ -74,6 +74,7 @@ export default function ProductDetailPage() {
           return;
         }
         setProduct(p);
+        recordViewedProduct(p);
         setRelated(data.related || []);
         setAlsoLiked(data.also_liked || []);
         const variantsList = p.variants || [];
@@ -90,6 +91,7 @@ export default function ProductDetailPage() {
         const found = FALLBACK_PRODUCTS.find((p) => p.slug === slug);
         if (found) {
           setProduct(found);
+          recordViewedProduct(found);
           const rel = FALLBACK_PRODUCTS.filter((p) => p.slug !== found.slug && p.category === found.category).slice(0, 4);
           const relIds = new Set(rel.map((r) => r.id));
           setRelated(rel);

@@ -53,6 +53,7 @@ export const FALLBACK_SETTINGS = {
   show_shop_the_look: '0',
   show_customer_gallery: '0',
   show_recently_purchased: '1',
+  show_recently_viewed: '1',
   recent_view_all_link: '/best-sellers',
   recent_banners_json: '[]',
   shop_the_look_link: '/collections',
@@ -101,6 +102,7 @@ export function parseGenderOptions(raw) {
 
 export const DEFAULT_HOMEPAGE_SECTION_ORDER = [
   'find_your_vibe',
+  'recently_viewed',
   'just_landed',
   'shop_by_category',
   'mid_carousel',
@@ -112,6 +114,7 @@ export const DEFAULT_HOMEPAGE_SECTION_ORDER = [
 
 export const HOMEPAGE_SECTION_META = {
   find_your_vibe: { label: 'Find Your Vibe (Shop by Style)', desc: '5 style collection cards' },
+  recently_viewed: { label: 'Recently Viewed by You (Personalized)', desc: 'Amazon/Flipkart style viewed & searched picks' },
   just_landed: { label: 'Just Landed (New Arrivals)', desc: 'New arrival products + Style. Comfort. Play card' },
   shop_by_category: { label: 'Shop by Category', desc: 'T-Shirts, Bottoms, Co-ords, Hoodies cards' },
   mid_carousel: { label: 'Middle Promotional Banner Carousel', desc: 'Wide campaign/offer carousel (up to 3 slides)' },
@@ -132,9 +135,18 @@ export function resolveHomepageSectionOrder(raw) {
     } catch {}
   }
   const merged = [...list];
-  for (const key of DEFAULT_HOMEPAGE_SECTION_ORDER) {
-    if (!merged.includes(key)) merged.push(key);
-  }
+  DEFAULT_HOMEPAGE_SECTION_ORDER.forEach((key, defIdx) => {
+    if (merged.includes(key)) return;
+    if (key === 'recently_viewed') {
+      const anchorIdx = merged.indexOf('find_your_vibe');
+      if (anchorIdx !== -1) {
+        merged.splice(anchorIdx + 1, 0, key);
+        return;
+      }
+    }
+    if (defIdx === 0) merged.unshift(key);
+    else merged.push(key);
+  });
   return merged;
 }
 

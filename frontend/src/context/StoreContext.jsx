@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiRequest, getAuthToken, setAuthToken } from '../lib/api';
 import {
   DEFAULT_AGE_CATEGORIES,
@@ -76,6 +76,77 @@ export function StoreProvider({ children }) {
     wishlist.some((item) => Number(item.id) === Number(productId));
 
   const clearWishlist = () => setWishlist([]);
+
+  const [recentlyViewed, setRecentlyViewed] = useState(() => {
+    try {
+      const saved = localStorage.getItem('mows_recently_viewed');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [recentSearches, setRecentSearches] = useState(() => {
+    try {
+      const saved = localStorage.getItem('mows_recent_searches');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const recordViewedProduct = useCallback((prod) => {
+    if (!prod?.id) return;
+    const summary = {
+      id: prod.id,
+      slug: prod.slug,
+      name: prod.name,
+      sku: prod.sku,
+      category: prod.category,
+      collection_name: prod.collection_name,
+      gender: prod.gender,
+      price: prod.price,
+      compare_at_price: prod.compare_at_price,
+      primary_image: prod.primary_image || prod.images?.[0]?.image_url,
+      images: (prod.images || []).slice(0, 3),
+      colors: prod.colors || [],
+      sizes: prod.sizes || [],
+      variants: (prod.variants || []).slice(0, 8),
+      default_variant: prod.default_variant || null,
+      total_stock: prod.total_stock,
+      is_new_arrival: prod.is_new_arrival,
+    };
+    setRecentlyViewed((prev) => {
+      const next = [summary, ...prev.filter((p) => Number(p.id) !== Number(summary.id))].slice(0, 10);
+      try {
+        localStorage.setItem('mows_recently_viewed', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const recordSearchQuery = useCallback((term) => {
+    const clean = String(term || '').trim().slice(0, 60);
+    if (clean.length < 2) return;
+    setRecentSearches((prev) => {
+      const next = [clean, ...prev.filter((q) => q.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+      try {
+        localStorage.setItem('mows_recent_searches', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const clearBrowsingHistory = useCallback(() => {
+    setRecentlyViewed([]);
+    setRecentSearches([]);
+    try {
+      localStorage.removeItem('mows_recently_viewed');
+      localStorage.removeItem('mows_recent_searches');
+    } catch {}
+  }, []);
 
   const [user, setUser] = useState(() => {
     try {
@@ -218,6 +289,11 @@ export function StoreProvider({ children }) {
         toggleWishlist,
         isWishlisted,
         clearWishlist,
+        recentlyViewed,
+        recentSearches,
+        recordViewedProduct,
+        recordSearchQuery,
+        clearBrowsingHistory,
         user,
         loginUser,
         logoutUser,

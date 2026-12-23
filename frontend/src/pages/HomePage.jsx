@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronLeft, ChevronRight, Feather, Gem, ShieldCheck, Smile, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Feather, Gem, History, Search, ShieldCheck, Smile, Sparkles, X } from 'lucide-react';
+import { apiRequest } from '../lib/api';
 import { useStore } from '../context/StoreContext';
 import ProductCard from '../components/ProductCard';
 import MowsLogo from '../components/MowsLogo';
@@ -59,8 +60,47 @@ export default function HomePage() {
     featuredStyles,
     recentlyPurchased,
     hasRecentOrders,
+    recentlyViewed,
+    recentSearches,
+    clearBrowsingHistory,
     loading: storeLoading,
   } = useStore();
+  const [searchSuggestions, setSearchSuggestions] = useState([]);
+
+  useEffect(() => {
+    const latestQuery = recentSearches?.[0];
+    if (!latestQuery) {
+      setSearchSuggestions([]);
+      return undefined;
+    }
+    let active = true;
+    apiRequest(`/products?search=${encodeURIComponent(latestQuery)}&limit=6`)
+      .then((res) => {
+        if (active) setSearchSuggestions(res?.items || []);
+      })
+      .catch(() => active && setSearchSuggestions([]));
+    return () => {
+      active = false;
+    };
+  }, [recentSearches]);
+
+  const personalRecommendations = useMemo(() => {
+    const seen = new Set();
+    const out = [];
+    for (const p of recentlyViewed || []) {
+      if (p?.id && !seen.has(Number(p.id))) {
+        seen.add(Number(p.id));
+        out.push(p);
+      }
+    }
+    for (const p of searchSuggestions || []) {
+      if (p?.id && !seen.has(Number(p.id))) {
+        seen.add(Number(p.id));
+        out.push(p);
+      }
+    }
+    return out.slice(0, 5);
+  }, [recentlyViewed, searchSuggestions]);
   const displayArrivals = useMemo(() => {
     const allPool = newArrivals?.length ? newArrivals : featuredStyles || [];
     if (settings.just_landed_ids_json) {
@@ -583,6 +623,53 @@ export default function HomePage() {
               </div>
             </section>
           ),
+
+          recently_viewed: () =>
+            settings.show_recently_viewed !== '0' &&
+            (personalRecommendations.length > 0 || (recentSearches || []).length > 0) && (
+              <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-6">
+                <div className="bg-white/90 rounded-3xl border border-[#09226C]/12 p-5 sm:p-6 shadow-xs space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#09226C]/65">
+                        <History className="w-3.5 h-3.5 text-[#FEB50D]" /> Pick Up Where You Left Off
+                      </span>
+                      <h2 className="font-display text-2xl sm:text-3xl text-[#09226C] leading-none mt-0.5">
+                        {(recentlyViewed || []).length > 0
+                          ? 'RECENTLY VIEWED BY YOU'
+                          : 'SUGGESTIONS FOR YOUR SEARCH'}
+                      </h2>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(recentSearches || []).slice(0, 4).map((q) => (
+                        <Link
+                          key={q}
+                          to={`/shop?search=${encodeURIComponent(q)}`}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FFF9EB] hover:bg-[#FEB50D] text-[#09226C] border border-[#09226C]/15 text-xs font-bold transition-colors"
+                        >
+                          <Search className="w-3 h-3" /> {q}
+                        </Link>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={clearBrowsingHistory}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-[#09226C]/60 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" /> Clear
+                      </button>
+                    </div>
+                  </div>
+
+                  {personalRecommendations.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
+                      {personalRecommendations.map((product) => (
+                        <ProductCard key={`viewed-${product.id}`} product={product} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            ),
 
           just_landed: () => (
             <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-8">

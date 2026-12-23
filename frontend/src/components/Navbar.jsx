@@ -15,7 +15,7 @@ import MowsLogo from './MowsLogo';
 import { resolveCategoryLink } from '../lib/fallbackData';
 
 export default function Navbar() {
-  const { settings, collections, categories, cartCount, wishlistCount, setCartOpen, user } = useStore();
+  const { settings, collections, categories, cartCount, wishlistCount, setCartOpen, user, recordSearchQuery } = useStore();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const navigate = useNavigate();
@@ -23,6 +23,7 @@ export default function Navbar() {
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
+    recordSearchQuery(searchQuery.trim());
     navigate(`/shop?search=${encodeURIComponent(searchQuery.trim())}`);
     setMobileOpen(false);
   };

@@ -39,7 +39,7 @@ function getCategoryShowcaseKey(category = '') {
 export default function ShopPage({ mode = 'all' }) {
   const { slug: collectionParam } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { collections, categories, settings, sectionPreviews, catalogRules, recentlyPurchased, featuredStyles, cartCount, cartSavings, setCartOpen, loading: storeLoading } = useStore();
+  const { collections, categories, settings, sectionPreviews, catalogRules, recentlyPurchased, featuredStyles, cartCount, cartSavings, setCartOpen, loading: storeLoading, recordSearchQuery } = useStore();
 
   const [products, setProducts] = useState([]);
   const [facets, setFacets] = useState({
@@ -132,7 +132,10 @@ export default function ShopPage({ mode = 'all' }) {
     if (minPrice) qs.set('min_price', minPrice);
     if (maxPrice) qs.set('max_price', maxPrice);
     if (sort) qs.set('sort', sort);
-    if (search) qs.set('search', search);
+    if (search) {
+      qs.set('search', search);
+      if (search.trim().length >= 2) recordSearchQuery(search.trim());
+    }
     if (mode === 'new-arrivals') qs.set('new_arrivals', '1');
     if (mode === 'best-sellers') qs.set('best_sellers', '1');
     qs.set('page', String(page));

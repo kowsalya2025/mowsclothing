@@ -4417,7 +4417,27 @@ export default function AdminPage() {
                 Keep your homepage clean by enabling optional showcase sections only when needed.
               </p>
             </div>
-            <div className="grid sm:grid-cols-3 gap-4">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="rounded-2xl border border-[#09226C]/15 bg-[#FFF9EB]/70 p-4 space-y-2">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span className="font-bold text-xs text-[#09226C]">Recently Viewed by You</span>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.show_recently_viewed !== '0'}
+                    onChange={(e) => {
+                      setSettingsDirty(true);
+                      setSettingsForm({
+                        ...settingsForm,
+                        show_recently_viewed: e.target.checked ? '1' : '0',
+                      });
+                    }}
+                    className="accent-[#09226C]"
+                  />
+                </label>
+                <p className="text-[11px] text-[#09226C]/70 leading-snug">
+                  Shows personalized Amazon/Flipkart style picks based on each shopper&apos;s viewed products and recent searches.
+                </p>
+              </div>
               <div className="rounded-2xl border border-[#09226C]/15 bg-[#FFF9EB]/70 p-4 space-y-2">
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span className="font-bold text-xs text-[#09226C]">Recently Purchased Row</span>
