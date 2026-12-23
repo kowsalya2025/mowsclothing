@@ -8,7 +8,6 @@ import HoverImageCarousel from '../components/HoverImageCarousel';
 import {
   DEFAULT_CUSTOMER_GALLERY,
   DEFAULT_SHOP_THE_LOOK,
-  extractActiveBannerUrls,
   FALLBACK_PRODUCTS,
   isScheduleActive,
   parseJsonList,
@@ -862,8 +861,7 @@ export default function HomePage() {
                         {(() => {
                           const mainLookImg = look.image_url || look.image || '/assets/collections/mini-rebels.jpg';
                           const linkedImgs = sectionPreviews?.shop_the_look?.[String(look.id || idx)] || [];
-                          const customSlides = extractActiveBannerUrls(look.banner_images_json);
-                          const lookImages = [mainLookImg, ...customSlides, ...linkedImgs].filter(Boolean);
+                          const lookImages = [mainLookImg, ...linkedImgs].filter(Boolean);
                           return (
                             <HoverImageCarousel
                               images={lookImages}
@@ -950,8 +948,7 @@ export default function HomePage() {
                     {galleryItems.map((g, idx) => {
                       const mainGalImg = g.image_url || g.img || '/assets/categories/tshirts.jpg';
                       const linkedImgs = sectionPreviews?.customer_gallery?.[String(g.id || idx)] || [];
-                      const customSlides = extractActiveBannerUrls(g.banner_images_json);
-                      const galImages = [mainGalImg, ...customSlides, ...linkedImgs].filter(Boolean);
+                      const galImages = [mainGalImg, ...linkedImgs].filter(Boolean);
                       const galHoverKey = `gallery-${g.id || idx}`;
                       return (
                       <SmartLink
