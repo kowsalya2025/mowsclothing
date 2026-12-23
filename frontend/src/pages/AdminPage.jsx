@@ -31,9 +31,17 @@ import {
 } from '../lib/fallbackData';
 
 const SUGGESTED_MEDIA = {
-  HERO_CAROUSEL: 'Desktop 1920 × 760 px · Mobile 1080 × 1350 px (Up to 10 active)',
-  MID_CAROUSEL: 'Desktop 1920 × 760 px · Mobile 1080 × 1350 px (Up to 5 active)',
-  CATEGORY_CAROUSEL: 'Desktop 1600 × 600 px · Mobile 1080 × 1350 px (Up to 8 active)',
+  HERO_CAROUSEL: 'Desktop 1920 × 760 px (8:3 wide) · Mobile 1080 × 1350 px (4:5 optional)',
+  MID_CAROUSEL: 'Desktop 1920 × 760 px (8:3 wide) · Mobile 1080 × 1350 px (4:5 optional)',
+  CATEGORY_CAROUSEL: 'Desktop 1600 × 600 px (8:3 wide) · Mobile 1080 × 1350 px (4:5 optional)',
+  PRODUCT_PHOTO: '1000 × 1250 px (4:5 portrait) or 1000 × 1000 px (1:1 square)',
+  CATEGORY_CARD: '960 × 1200 px (4:5 portrait · same on desktop & mobile, avoid wide banners)',
+  STYLE_CARD: '960 × 1200 px (4:5 portrait · same on desktop & mobile, avoid wide banners)',
+  LOOK_CARD: '1200 × 750 px (16:10 card · same on desktop & mobile)',
+  GALLERY_CARD: '960 × 1200 px (4:5 portrait · same on desktop & mobile)',
+  SUBCATEGORY_CARD: '1000 × 750 px (4:3 landscape · single model, no side text)',
+  PROMO_CARD: '800 × 880 px (portrait/square inset · do not upload wide 8:3 banners)',
+  ABOUT_BANNER: '1000 × 650 px (3:2 landscape · avoid text over photo)',
 };
 
 const ROUTE_PRESETS = [
@@ -657,6 +665,7 @@ function OptionalShowcaseEditor({
   title,
   items,
   defaultImg,
+  recommendedSize = SUGGESTED_MEDIA.GALLERY_CARD,
   showBadgeField = false,
   categories,
   collections,
@@ -765,7 +774,7 @@ function OptionalShowcaseEditor({
 
                 <div className="sm:col-span-2 min-w-0">
                   <label className="block text-xs font-bold mb-1">
-                    Card Photo <span className="font-normal text-[#09226C]/60">(Suggested: 800 × 600 px · Auto-optimized)</span>
+                    Card Photo <span className="font-normal text-[#09226C]/60">(Suggested: {recommendedSize})</span>
                   </label>
                   <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center">
                     {item.image_url && (
@@ -2168,7 +2177,7 @@ export default function AdminPage() {
                   <div className="flex flex-wrap justify-between items-center gap-2">
                     <div>
                       <span className="text-xs font-bold uppercase block">Product Photos (Front / Back / Detail / Model)</span>
-                      <span className="text-[11px] text-[#09226C]/60">Suggested: 1000 × 1000 px (1:1 square) · Multiple photos cycle with zoom when hovered</span>
+                      <span className="text-[11px] text-[#09226C]/60">Suggested: {SUGGESTED_MEDIA.PRODUCT_PHOTO} · Multiple photos cycle with zoom when hovered</span>
                     </div>
                     <button
                       type="button"
@@ -2488,7 +2497,7 @@ export default function AdminPage() {
                 <div>
                   <label className="block text-xs font-bold mb-1">
                     Category Card Photo{' '}
-                    <span className="font-normal text-[#09226C]/60">(Suggested: 800 × 600 px · 4:3 card, auto-optimized)</span>
+                    <span className="font-normal text-[#09226C]/60">(Suggested: {SUGGESTED_MEDIA.CATEGORY_CARD})</span>
                   </label>
                   <div className="flex flex-wrap sm:flex-nowrap gap-2">
                     <input
@@ -2702,8 +2711,8 @@ export default function AdminPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold mb-1">
-                    Collection Card Photo{' '}
-                    <span className="font-normal text-[#09226C]/60">(Suggested: 800 × 800 px · 1:1 square, auto-optimized)</span>
+                    Collection / Style Card Photo{' '}
+                    <span className="font-normal text-[#09226C]/60">(Suggested: {SUGGESTED_MEDIA.STYLE_CARD})</span>
                   </label>
                   <div className="flex flex-wrap sm:flex-nowrap gap-2">
                     <input
@@ -3023,7 +3032,7 @@ export default function AdminPage() {
                     <div className="sm:col-span-2 grid sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs font-bold mb-1">
-                          Desktop Banner Artwork (1920×760)
+                          Desktop Banner Artwork (1920×760 · 8:3 wide)
                         </label>
                         <div className="flex flex-wrap gap-2">
                           <input
@@ -3048,7 +3057,7 @@ export default function AdminPage() {
                       </div>
                       <div>
                         <label className="block text-xs font-bold mb-1">
-                          Mobile Banner Artwork (1080×1350 optional)
+                          Mobile Banner Artwork (1080×1350 optional · leave blank to auto-fit Desktop)
                         </label>
                         <div className="flex flex-wrap gap-2">
                           <input
@@ -3424,7 +3433,7 @@ export default function AdminPage() {
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start">
                     <div className="sm:col-span-2 grid sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-bold mb-1">Desktop Artwork (1920×760)</label>
+                        <label className="block text-xs font-bold mb-1">Desktop Artwork (1920×760 · 8:3 wide)</label>
                         <div className="flex flex-wrap gap-2 items-center">
                           {(mb.desktop_image || mb.image) && (
                             <img
@@ -3441,7 +3450,7 @@ export default function AdminPage() {
                         </div>
                       </div>
                       <div>
-                        <label className="block text-xs font-bold mb-1">Mobile Artwork (1080×1350 optional)</label>
+                        <label className="block text-xs font-bold mb-1">Mobile Artwork (1080×1350 optional · blank = auto-fit)</label>
                         <div className="flex flex-wrap gap-2 items-center">
                           <input
                             value={mb.mobile_image || ''}
@@ -3695,7 +3704,7 @@ export default function AdminPage() {
               <div>
                 <label className="block text-xs font-bold mb-1">
                   Promo Card Photo{' '}
-                  <span className="font-normal text-[#09226C]/60">(Suggested: 600 × 660 px · Auto-optimized)</span>
+                  <span className="font-normal text-[#09226C]/60">(Suggested: {SUGGESTED_MEDIA.PROMO_CARD})</span>
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -3722,7 +3731,7 @@ export default function AdminPage() {
               <div>
                 <label className="block text-xs font-bold mb-1">
                   About Preview Photo{' '}
-                  <span className="font-normal text-[#09226C]/60">(Suggested: 1000 × 650 px (Landscape) · Auto-optimized)</span>
+                  <span className="font-normal text-[#09226C]/60">(Suggested: {SUGGESTED_MEDIA.ABOUT_BANNER})</span>
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -4062,7 +4071,8 @@ export default function AdminPage() {
                     Category Subcategory Showcase Cards (T-Shirts, Bottoms, Co-ords &amp; Sets, Hoodies &amp; Sweatshirts)
                   </h3>
                   <p className="text-[11px] text-[#09226C]/65">
-                    Replace or customize the 4 visual subcategory cards shown on each category landing page (single-model no-text images recommended).
+                    Replace or customize the 4 visual subcategory cards shown on each category landing page.{' '}
+                    <span className="font-semibold text-[#09226C]">Suggested: {SUGGESTED_MEDIA.SUBCATEGORY_CARD}</span>
                   </p>
                 </div>
                 {(() => {
@@ -4132,6 +4142,7 @@ export default function AdminPage() {
                 title="Shop the Look Cards, Banners & Category/Product Links"
                 items={parseJsonList(settingsForm.shop_the_look_json, DEFAULT_SHOP_THE_LOOK)}
                 defaultImg="/assets/collections/mini-rebels.jpg"
+                recommendedSize={SUGGESTED_MEDIA.LOOK_CARD}
                 showBadgeField
                 categories={categories}
                 collections={collections}
@@ -4146,6 +4157,7 @@ export default function AdminPage() {
                 title="Little Explorers Gallery Cards, Banners & Category/Product Links"
                 items={parseJsonList(settingsForm.customer_gallery_json, DEFAULT_CUSTOMER_GALLERY)}
                 defaultImg="/assets/categories/tshirts.jpg"
+                recommendedSize={SUGGESTED_MEDIA.GALLERY_CARD}
                 showBadgeField={false}
                 categories={categories}
                 collections={collections}
