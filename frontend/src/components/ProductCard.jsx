@@ -115,7 +115,7 @@ export default function ProductCard({ product }) {
       onMouseLeave={() => setHovered(false)}
       className="group bg-white rounded-2xl border border-[#09226C]/12 shadow-2xs mows-card-hover flex flex-col justify-between relative overflow-hidden"
     >
-      <div className="relative aspect-[2/3] w-full bg-[#F4F7FC] overflow-hidden">
+      <div className="relative aspect-[4/5] w-full bg-[#F4F7FC] overflow-hidden">
         <HoverImageCarousel
           images={productImageUrls}
           fallbackSrc="/assets/products/mini-rebels-tee.jpg"

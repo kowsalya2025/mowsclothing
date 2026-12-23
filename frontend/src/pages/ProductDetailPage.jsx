@@ -327,7 +327,7 @@ export default function ProductDetailPage() {
               if (delta < 0) setActiveImage((prev) => (prev + 1) % images.length);
               else setActiveImage((prev) => (prev - 1 + images.length) % images.length);
             }}
-            className="flex-1 aspect-[4/5] sm:aspect-square rounded-3xl bg-[#FFF9EB] border border-[#09226C]/10 flex items-center justify-center p-2.5 sm:p-3 overflow-hidden relative group"
+            className="flex-1 aspect-[4/5] self-start w-full rounded-3xl bg-[#FFF9EB] border border-[#09226C]/10 flex items-center justify-center p-2.5 sm:p-3 overflow-hidden relative group"
           >
             <MowsYellowCrown className="w-8 h-7 absolute top-3 left-3 z-10 pointer-events-none" />
             <button

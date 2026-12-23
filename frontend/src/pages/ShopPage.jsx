@@ -752,7 +752,7 @@ export default function ShopPage({ mode = 'all' }) {
                     onMouseEnter={() => setHoveredSubCard(sc.sub)}
                     onMouseLeave={() => setHoveredSubCard(null)}
                     onClick={() => updateFilter('sub', isActiveSub ? '' : sc.sub)}
-                    className={`group relative aspect-[4/3] rounded-2xl border overflow-hidden text-left transition-all cursor-pointer mows-card-hover bg-[#FFFDF8] ${
+                    className={`group relative aspect-[4/5] rounded-2xl border overflow-hidden text-left transition-all cursor-pointer mows-card-hover bg-[#FFFDF8] ${
                       isActiveSub ? 'border-[#09226C] ring-2 ring-[#FEB50D]' : 'border-[#09226C]/12'
                     }`}
                   >

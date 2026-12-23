@@ -35,18 +35,21 @@ import {
   resolveHomepageSectionOrder,
 } from '../lib/fallbackData';
 
+const UNIFIED_BANNER_HINT = '1920 × 800 px (12:5 wide · auto-fits Desktop & Mobile)';
+const UNIFIED_CARD_HINT = '1000 × 1250 px (4:5 portrait · same on Desktop & Mobile)';
+
 const SUGGESTED_MEDIA = {
-  HERO_CAROUSEL: 'Desktop 1920 × 800 px (12:5 wide) · Mobile 1080 × 1350 px (4:5 optional)',
-  MID_CAROUSEL: 'Desktop 1920 × 800 px (12:5 wide) · Mobile 1080 × 1350 px (4:5 optional)',
-  CATEGORY_CAROUSEL: 'Desktop 1920 × 800 px (12:5 wide) · Mobile 1080 × 1350 px (4:5 optional)',
-  PRODUCT_PHOTO: '1000 × 1250 px (4:5 portrait, fixed product size)',
-  CATEGORY_CARD: '960 × 1200 px (4:5 portrait · same on desktop & mobile, avoid wide banners)',
-  STYLE_CARD: '960 × 1200 px (4:5 portrait · same on desktop & mobile, avoid wide banners)',
-  LOOK_CARD: '1200 × 750 px (16:10 card · same on desktop & mobile)',
-  GALLERY_CARD: '960 × 1200 px (4:5 portrait · same on desktop & mobile)',
-  SUBCATEGORY_CARD: '1000 × 750 px (4:3 landscape · single model, no side text)',
-  PROMO_CARD: '800 × 880 px (portrait/square inset · do not upload wide 8:3 banners)',
-  ABOUT_BANNER: '1000 × 650 px (3:2 landscape · avoid text over photo)',
+  HERO_CAROUSEL: `${UNIFIED_BANNER_HINT} · Mobile 1080 × 1350 optional`,
+  MID_CAROUSEL: `${UNIFIED_BANNER_HINT} · Mobile 1080 × 1350 optional`,
+  CATEGORY_CAROUSEL: `${UNIFIED_BANNER_HINT} · Mobile 1080 × 1350 optional`,
+  PRODUCT_PHOTO: UNIFIED_CARD_HINT,
+  CATEGORY_CARD: UNIFIED_CARD_HINT,
+  STYLE_CARD: UNIFIED_CARD_HINT,
+  LOOK_CARD: UNIFIED_CARD_HINT,
+  GALLERY_CARD: UNIFIED_CARD_HINT,
+  SUBCATEGORY_CARD: UNIFIED_CARD_HINT,
+  PROMO_CARD: UNIFIED_CARD_HINT,
+  ABOUT_BANNER: UNIFIED_CARD_HINT,
 };
 
 const ROUTE_PRESETS = [
@@ -710,7 +713,7 @@ function OptionalShowcaseEditor({
   items,
   defaultImg,
   recommendedSize = SUGGESTED_MEDIA.GALLERY_CARD,
-  targetDims = [960, 1200],
+  targetDims = [1000, 1250],
   showBadgeField = false,
   categories,
   collections,
@@ -2947,8 +2950,8 @@ export default function AdminPage() {
                       onClick={() =>
                         setFrameFitter({
                           src: editingCategory.image_url,
-                          targetWidth: 960,
-                          targetHeight: 1200,
+                          targetWidth: 1000,
+                          targetHeight: 1250,
                           label: `Category Card: ${editingCategory.name || 'Category'}`,
                           folder: 'categories',
                           defaultBg: editingCategory.bg_color || '#FFFDF8',
@@ -2958,7 +2961,7 @@ export default function AdminPage() {
                     />
                   </div>
                   <div className="mt-1">
-                    <ImageFitStatus src={editingCategory.image_url} targetWidth={960} targetHeight={1200} />
+                    <ImageFitStatus src={editingCategory.image_url} targetWidth={1000} targetHeight={1250} />
                   </div>
                 </div>
                 <BannerCarouselEditor
@@ -3179,8 +3182,8 @@ export default function AdminPage() {
                       onClick={() =>
                         setFrameFitter({
                           src: editingCollection.image_url,
-                          targetWidth: 960,
-                          targetHeight: 1200,
+                          targetWidth: 1000,
+                          targetHeight: 1250,
                           label: `Style Card: ${editingCollection.name || 'Collection'}`,
                           folder: 'collections',
                           defaultBg: editingCollection.bg_color || '#FFFDF8',
@@ -3190,7 +3193,7 @@ export default function AdminPage() {
                     />
                   </div>
                   <div className="mt-1">
-                    <ImageFitStatus src={editingCollection.image_url} targetWidth={960} targetHeight={1200} />
+                    <ImageFitStatus src={editingCollection.image_url} targetWidth={1000} targetHeight={1250} />
                   </div>
                 </div>
                 <BannerCarouselEditor
@@ -3397,6 +3400,15 @@ export default function AdminPage() {
       {tab === 'settings' && (
         <>
         <form onSubmit={handleSaveSettings} className="bg-white rounded-3xl border border-[#09226C]/10 p-6 sm:p-8 space-y-8">
+          <div className="rounded-2xl bg-[#FFF9EB] border border-[#FEB50D]/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#09226C]">
+            <span className="font-extrabold">
+              Admin Universal Image Standard (Easy Two-Size System):
+            </span>
+            <span className="font-semibold">
+              <strong className="text-[#09226C]">All Banners:</strong> 1920 × 800 px (auto-fits Desktop &amp; Mobile) ·{' '}
+              <strong className="text-[#09226C]">All Cards &amp; Products:</strong> 1000 × 1250 px (4:5 portrait)
+            </span>
+          </div>
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#09226C]/10 pb-3">
               <div>
@@ -4260,8 +4272,8 @@ export default function AdminPage() {
                     onClick={() =>
                       setFrameFitter({
                         src: settingsForm.promo_banner_image,
-                        targetWidth: 800,
-                        targetHeight: 880,
+                        targetWidth: 1000,
+                        targetHeight: 1250,
                         label: 'Promo Card (Style. Comfort. Play.)',
                         folder: 'banners',
                         onApply: (url) => setSettingsForm((prev) => ({ ...prev, promo_banner_image: url })),
@@ -4270,7 +4282,7 @@ export default function AdminPage() {
                   />
                 </div>
                 <div className="mt-1">
-                  <ImageFitStatus src={settingsForm.promo_banner_image} targetWidth={800} targetHeight={880} />
+                  <ImageFitStatus src={settingsForm.promo_banner_image} targetWidth={1000} targetHeight={1250} />
                 </div>
               </div>
 
@@ -4304,7 +4316,7 @@ export default function AdminPage() {
                       setFrameFitter({
                         src: settingsForm.about_preview_image,
                         targetWidth: 1000,
-                        targetHeight: 650,
+                        targetHeight: 1250,
                         label: 'About MOWS Preview Photo',
                         folder: 'banners',
                         onApply: (url) => setSettingsForm((prev) => ({ ...prev, about_preview_image: url })),
@@ -4313,7 +4325,7 @@ export default function AdminPage() {
                   />
                 </div>
                 <div className="mt-1">
-                  <ImageFitStatus src={settingsForm.about_preview_image} targetWidth={1000} targetHeight={650} />
+                  <ImageFitStatus src={settingsForm.about_preview_image} targetWidth={1000} targetHeight={1250} />
                 </div>
               </div>
 
@@ -4697,7 +4709,7 @@ export default function AdminPage() {
                                     setFrameFitter({
                                       src: sc.img,
                                       targetWidth: 1000,
-                                      targetHeight: 750,
+                                      targetHeight: 1250,
                                       label: `Subcategory: ${sc.title}`,
                                       folder: 'subcategories',
                                       defaultBg: sc.bg || '#FFFDF8',
@@ -4720,7 +4732,7 @@ export default function AdminPage() {
                 items={parseJsonList(settingsForm.shop_the_look_json, DEFAULT_SHOP_THE_LOOK)}
                 defaultImg="/assets/collections/mini-rebels.jpg"
                 recommendedSize={SUGGESTED_MEDIA.LOOK_CARD}
-                targetDims={[1200, 750]}
+                targetDims={[1000, 1250]}
                 showBadgeField
                 categories={categories}
                 collections={collections}
@@ -4737,7 +4749,7 @@ export default function AdminPage() {
                 items={parseJsonList(settingsForm.customer_gallery_json, DEFAULT_CUSTOMER_GALLERY)}
                 defaultImg="/assets/categories/tshirts.jpg"
                 recommendedSize={SUGGESTED_MEDIA.GALLERY_CARD}
-                targetDims={[960, 1200]}
+                targetDims={[1000, 1250]}
                 showBadgeField={false}
                 categories={categories}
                 collections={collections}

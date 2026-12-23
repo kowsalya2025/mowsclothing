@@ -643,7 +643,7 @@ export default function HomePage() {
                   <div
                     onMouseEnter={() => setHoveredKey('promo-card')}
                     onMouseLeave={() => setHoveredKey(null)}
-                    className="w-40 h-44 self-end rounded-2xl overflow-hidden mt-3 relative z-10 border-2 border-white shadow-sm bg-white"
+                    className="w-36 aspect-[4/5] self-end rounded-2xl overflow-hidden mt-3 relative z-10 border-2 border-white shadow-sm bg-white"
                   >
                     {(() => {
                       const shownImgs = new Set(displayArrivals.map((p) => p.primary_image));
@@ -883,7 +883,7 @@ export default function HomePage() {
                       style={{ backgroundColor: look.bg_color || look.bg || '#EAF2FA' }}
                       className="group rounded-3xl p-4 border border-[#09226C]/10 mows-card-hover flex flex-col justify-between shadow-xs"
                     >
-                      <div className="aspect-[16/10] rounded-2xl overflow-hidden bg-[#FFFDF8] mb-4 relative flex items-center justify-center">
+                      <div className="aspect-[4/5] rounded-2xl overflow-hidden bg-[#FFFDF8] mb-4 relative flex items-center justify-center">
                         {(() => {
                           const mainLookImg = look.image_url || look.image || '/assets/collections/mini-rebels.jpg';
                           const linkedImgs = sectionPreviews?.shop_the_look?.[String(look.id || idx)] || [];
@@ -1028,11 +1028,11 @@ export default function HomePage() {
                     <ArrowRight className="w-3.5 h-3.5" />
                   </SmartLink>
                 </div>
-                <div className="md:col-span-5 bg-[#FFF9EB] border-t md:border-t-0 md:border-l border-[#09226C]/10 relative min-h-[240px] sm:min-h-[280px] overflow-hidden group">
+                <div className="md:col-span-5 bg-[#FFF9EB] border-t md:border-t-0 md:border-l border-[#09226C]/10 relative aspect-[4/5] md:aspect-auto md:min-h-[340px] overflow-hidden group">
                   <img
                     src={settings.about_preview_image || '/assets/about-preview.jpg'}
                     alt="About MOWS Kids Clothing"
-                    className="w-full h-full max-h-[340px] md:max-h-none object-cover object-top transition-transform duration-700 ease-out group-hover:scale-106"
+                    className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-106"
                     onError={(e) => {
                       e.currentTarget.src = '/assets/about-preview.jpg';
                     }}
