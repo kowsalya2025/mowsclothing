@@ -214,7 +214,25 @@ router.get('/auth/me', requireUser, async (req, res) => {
       .limit(30)
       .toArray();
 
-    const orders = ordersRaw.map((o) => ({ ...o, _id: undefined, id: Number(o.id) }));
+    const prodIds = Array.from(
+      new Set(
+        ordersRaw.flatMap((o) => (o.items || []).map((it) => Number(it.product_id || 0)).filter((n) => n > 0))
+      )
+    );
+    const prods = prodIds.length
+      ? await db.collection('products').find({ id: { $in: prodIds } }, { projection: { id: 1, slug: 1 } }).toArray()
+      : [];
+    const prodSlugMap = new Map(prods.map((p) => [Number(p.id), p.slug]));
+
+    const orders = ordersRaw.map((o) => ({
+      ...o,
+      _id: undefined,
+      id: Number(o.id),
+      items: (o.items || []).map((it) => ({
+        ...it,
+        product_slug: it.product_slug || prodSlugMap.get(Number(it.product_id)) || '',
+      })),
+    }));
     return sendSuccess(res, { user, orders });
   } catch (err) {
     return sendError(res, err.message, 500);

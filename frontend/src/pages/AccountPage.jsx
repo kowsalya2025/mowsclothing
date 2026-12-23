@@ -93,11 +93,21 @@ export default function AccountPage() {
                       <span className="font-bold text-sm">{formatINR(order.total_amount)}</span>
                     </div>
                   </div>
-                  <div className="text-xs text-[#09226C]/70 space-y-1">
+                  <div className="text-xs text-[#09226C]/70 space-y-1.5">
                     {order.items?.map((i) => (
-                      <p key={i.id}>
-                        {i.product_name} ({i.color_name}, {i.size}) × {i.quantity}
-                      </p>
+                      <div key={i.id} className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          {i.product_name} ({i.color_name}, {i.size}) × {i.quantity}
+                        </span>
+                        {order.order_status === 'delivered' && i.product_slug && (
+                          <Link
+                            to={`/product/${i.product_slug}#reviews`}
+                            className="px-2.5 py-0.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-[11px] hover:brightness-95"
+                          >
+                            ★ Write Review
+                          </Link>
+                        )}
+                      </div>
                     ))}
                   </div>
                 </div>

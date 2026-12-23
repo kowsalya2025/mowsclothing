@@ -947,6 +947,19 @@ export default function AdminPage() {
   const [coupons, setCoupons] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [engagement, setEngagement] = useState({ subscribers: [], messages: [] });
+  const [adminReviews, setAdminReviews] = useState([]);
+  const [campaignsData, setCampaignsData] = useState({ smtp_configured: false, campaigns: [] });
+  const [campaignForm, setCampaignForm] = useState({
+    campaign_type: 'offer',
+    audience: 'all',
+    subject: '',
+    heading: '',
+    message: '',
+    coupon_code: '',
+    cta_label: 'Shop Offer Now',
+    cta_url: '/shop?on_sale=1',
+  });
+  const [campaignSending, setCampaignSending] = useState(false);
   const [mediaLibrary, setMediaLibrary] = useState([]);
   const [mediaModalOpen, setMediaModalOpen] = useState(false);
   const [csvModalOpen, setCsvModalOpen] = useState(false);
@@ -986,7 +999,7 @@ export default function AdminPage() {
 
   const loadAll = async () => {
     try {
-      const [dash, prods, cats, cols, ords, sett, coups, custs, eng] = await Promise.all([
+      const [dash, prods, cats, cols, ords, sett, coups, custs, eng, revs, camps] = await Promise.all([
         apiRequest('/admin/dashboard'),
         apiRequest('/admin/products'),
         apiRequest('/admin/categories'),
@@ -996,6 +1009,8 @@ export default function AdminPage() {
         apiRequest('/admin/coupons'),
         apiRequest('/admin/customers'),
         apiRequest('/admin/engagement'),
+        apiRequest('/admin/reviews').catch(() => []),
+        apiRequest('/admin/campaigns').catch(() => ({ smtp_configured: false, campaigns: [] })),
       ]);
       setDashboard(dash);
       setProducts(prods || []);
@@ -1007,6 +1022,8 @@ export default function AdminPage() {
       setCoupons(coups || []);
       setCustomers(custs || []);
       setEngagement(eng || { subscribers: [], messages: [] });
+      setAdminReviews(revs || []);
+      setCampaignsData(camps || { smtp_configured: false, campaigns: [] });
       if (isOwner) {
         Promise.all([
           apiRequest('/admin/audit-logs').catch(() => []),
@@ -4286,6 +4303,27 @@ export default function AdminPage() {
                 </div>
               </div>
 
+              <div className="sm:col-span-2 lg:col-span-3">
+                <BannerCarouselEditor
+                  label="MOWS Everyday Fit Card Carousel Slides (75% Frame)"
+                  slidesJson={settingsForm.promo_banners_json}
+                  fallbackSingle={settingsForm.promo_banner_image}
+                  onChange={(nextJson) => {
+                    setSettingsDirty(true);
+                    setSettingsForm({ ...settingsForm, promo_banners_json: nextJson });
+                  }}
+                  onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
+                  onFrameFit={(opts) =>
+                    setFrameFitter({
+                      ...opts,
+                      targetWidth: 1000,
+                      targetHeight: 1250,
+                      label: 'MOWS Everyday Fit Slide (1000×1250)',
+                    })
+                  }
+                />
+              </div>
+
               <div>
                 <label className="block text-xs font-bold mb-1">
                   About Preview Photo{' '}
@@ -4418,6 +4456,41 @@ export default function AdminPage() {
               </p>
             </div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="rounded-2xl border border-[#09226C]/15 bg-[#FFF9EB]/70 p-4 space-y-2">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span className="font-bold text-xs text-[#09226C]">Verified Product Reviews</span>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.reviews_enabled !== '0'}
+                    onChange={(e) => {
+                      setSettingsDirty(true);
+                      setSettingsForm({
+                        ...settingsForm,
+                        reviews_enabled: e.target.checked ? '1' : '0',
+                      });
+                    }}
+                    className="accent-[#09226C]"
+                  />
+                </label>
+                <p className="text-[11px] text-[#09226C]/70 leading-snug">
+                  Only customers with a delivered order can submit reviews.
+                </p>
+                <label className="flex items-center justify-between gap-2 cursor-pointer pt-1">
+                  <span className="font-bold text-[11px] text-[#09226C]">Require Admin Approval First</span>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.reviews_require_approval === '1'}
+                    onChange={(e) => {
+                      setSettingsDirty(true);
+                      setSettingsForm({
+                        ...settingsForm,
+                        reviews_require_approval: e.target.checked ? '1' : '0',
+                      });
+                    }}
+                    className="accent-[#09226C]"
+                  />
+                </label>
+              </div>
               <div className="rounded-2xl border border-[#09226C]/15 bg-[#FFF9EB]/70 p-4 space-y-2">
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span className="font-bold text-xs text-[#09226C]">Recently Viewed by You</span>
@@ -5062,9 +5135,303 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* 8. Customers & Engagement */}
+      {/* 8. Customers, Reviews, Campaigns & Inbox */}
       {tab === 'engagement' && (
-        <div className="grid lg:grid-cols-3 gap-6">
+        <div className="space-y-6">
+          {/* Offer & New Arrival Broadcaster + Sent History */}
+          <div className="grid lg:grid-cols-12 gap-6">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setCampaignSending(true);
+                try {
+                  const res = await apiRequest('/admin/campaigns/send', {
+                    method: 'POST',
+                    body: JSON.stringify(campaignForm),
+                  });
+                  showToast(res.message || 'Campaign processed!');
+                  setCampaignForm((prev) => ({ ...prev, subject: '', heading: '', message: '' }));
+                  loadAll();
+                } catch (err) {
+                  setError(err.message);
+                } finally {
+                  setCampaignSending(false);
+                }
+              }}
+              className="lg:col-span-7 bg-white rounded-3xl border border-[#09226C]/10 p-6 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#09226C]/10 pb-3">
+                <div>
+                  <h2 className="font-display text-2xl text-[#09226C]">
+                    Send Offer &amp; New Arrival Messages
+                  </h2>
+                  <p className="text-xs text-[#09226C]/65">
+                    Broadcast discount offers or new drop announcements directly to customers &amp; Style Club subscribers.{' '}
+                    <span className={campaignsData.smtp_configured ? 'text-emerald-700 font-bold' : 'text-amber-700 font-bold'}>
+                      ({campaignsData.smtp_configured ? 'SMTP Email Active' : 'Staging Mode — logs campaigns cleanly'})
+                    </span>
+                  </p>
+                </div>
+                <div className="flex gap-1.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCampaignForm((f) => ({
+                        ...f,
+                        campaign_type: 'offer',
+                        subject: 'Special Offer on MOWS Boys Wear — Up to 50% OFF!',
+                        heading: 'Exclusive MOWS Offer Just for You!',
+                        message: 'Upgrade your little one’s everyday wardrobe with our Korean-inspired tees, cargos & co-ord sets.\nShop today and enjoy extra savings at checkout!',
+                        cta_label: 'Shop Offers Now',
+                        cta_url: '/shop?on_sale=1',
+                      }))
+                    }
+                    className="px-3 py-1 rounded-full bg-[#FFF4D6] border border-[#FEB50D] font-bold text-[#09226C] cursor-pointer"
+                  >
+                    Use Offer Template
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCampaignForm((f) => ({
+                        ...f,
+                        campaign_type: 'new_arrival',
+                        subject: 'Just Landed at MOWS — Fresh Boys Streetwear Drops!',
+                        heading: 'Fresh MOWS New Arrivals Are Live!',
+                        message: 'New Korean-inspired oversized tees, parachute cargos & cozy co-ords just dropped for boys aged 4–16.\nExplore the latest styles before sizes sell out!',
+                        cta_label: 'Explore New Arrivals',
+                        cta_url: '/new-arrivals',
+                      }))
+                    }
+                    className="px-3 py-1 rounded-full bg-[#EAF2FA] border border-[#09226C]/20 font-bold text-[#09226C] cursor-pointer"
+                  >
+                    Use New Arrival Template
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <label className="block font-bold mb-1">Campaign Type</label>
+                  <select
+                    value={campaignForm.campaign_type}
+                    onChange={(e) => setCampaignForm({ ...campaignForm, campaign_type: e.target.value })}
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 bg-white"
+                  >
+                    <option value="offer">Offer / Discount Alert</option>
+                    <option value="new_arrival">New Arrival Drop</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Audience</label>
+                  <select
+                    value={campaignForm.audience}
+                    onChange={(e) => setCampaignForm({ ...campaignForm, audience: e.target.value })}
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 bg-white"
+                  >
+                    <option value="all">All Customers + Subscribers</option>
+                    <option value="subscribers">Style Club Subscribers ({engagement.subscribers.length})</option>
+                    <option value="customers">Registered Customers ({customers.length})</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Attach Coupon (Optional)</label>
+                  <select
+                    value={campaignForm.coupon_code}
+                    onChange={(e) => setCampaignForm({ ...campaignForm, coupon_code: e.target.value })}
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 bg-white"
+                  >
+                    <option value="">No Coupon</option>
+                    {coupons.filter((c) => c.is_active).map((c) => (
+                      <option key={c.id} value={c.code}>
+                        {c.code} ({c.discount_type === 'percent' ? `${c.discount_value}%` : `₹${c.discount_value}`} OFF)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-bold mb-1">Email Subject *</label>
+                  <input
+                    required
+                    value={campaignForm.subject}
+                    onChange={(e) => setCampaignForm({ ...campaignForm, subject: e.target.value })}
+                    placeholder="e.g. Weekend Offer: Flat 20% Off New Arrivals!"
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Banner Headline</label>
+                  <input
+                    value={campaignForm.heading}
+                    onChange={(e) => setCampaignForm({ ...campaignForm, heading: e.target.value })}
+                    placeholder="Headline shown inside message"
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2"
+                  />
+                </div>
+              </div>
+
+              <div className="text-xs">
+                <label className="block font-bold mb-1">Message Body *</label>
+                <textarea
+                  required
+                  rows={3}
+                  value={campaignForm.message}
+                  onChange={(e) => setCampaignForm({ ...campaignForm, message: e.target.value })}
+                  placeholder="Write your offer details or new arrival highlights..."
+                  className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2"
+                />
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3 text-xs items-end">
+                <DynamicLinkField
+                  label="Action Button Destination"
+                  value={campaignForm.cta_url}
+                  categories={categories}
+                  collections={collections}
+                  onChange={(val) => setCampaignForm({ ...campaignForm, cta_url: val })}
+                />
+                <div className="flex gap-2">
+                  <input
+                    value={campaignForm.cta_label}
+                    onChange={(e) => setCampaignForm({ ...campaignForm, cta_label: e.target.value })}
+                    placeholder="Button Text (e.g. Shop Now)"
+                    className="flex-1 rounded-xl border border-[#09226C]/20 px-3 py-2"
+                  />
+                  <button
+                    type="submit"
+                    disabled={campaignSending}
+                    className="px-5 py-2 rounded-full bg-[#09226C] text-white font-bold hover:bg-[#FEB50D] hover:text-[#09226C] cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {campaignSending ? 'Sending...' : 'Send Message'}
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#09226C]/10 p-6 space-y-3">
+              <h3 className="font-display text-2xl text-[#09226C]">
+                Sent Campaigns ({campaignsData.campaigns.length})
+              </h3>
+              {campaignsData.campaigns.length === 0 ? (
+                <p className="text-xs text-[#09226C]/65">No offer or new-arrival messages sent yet.</p>
+              ) : (
+                <div className="space-y-2.5 max-h-80 overflow-y-auto text-xs">
+                  {campaignsData.campaigns.map((cm) => (
+                    <div key={cm.id} className="p-3 rounded-2xl bg-[#FFF9EB] border border-[#09226C]/10 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-2 py-0.5 rounded-full bg-[#FEB50D] text-[#09226C] text-[10px] font-extrabold uppercase">
+                          {cm.campaign_type === 'new_arrival' ? 'New Arrival' : 'Offer'}
+                        </span>
+                        <span className="text-[10px] text-[#09226C]/60">{String(cm.created_at || '').slice(0, 10)}</span>
+                      </div>
+                      <p className="font-bold text-[#09226C]">{cm.subject}</p>
+                      <p className="text-[11px] text-[#09226C]/70">
+                        Audience: {cm.audience} · {cm.total_recipients} recipients ({cm.sent_count} emailed · {cm.delivery_mode})
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Product Reviews Moderation Panel */}
+          <div className="bg-white rounded-3xl border border-[#09226C]/10 p-6 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-2xl text-[#09226C]">
+                  Customer Product Reviews ({adminReviews.length})
+                </h2>
+                <p className="text-xs text-[#09226C]/65">
+                  Verified buyers can add reviews only once delivered. Approve, hide, or remove reviews anytime.
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-[#FFF4D6] text-xs font-bold text-[#09226C]">
+                {adminReviews.filter((r) => r.status === 'pending').length} Pending Approval
+              </span>
+            </div>
+            {adminReviews.length === 0 ? (
+              <p className="text-xs text-[#09226C]/65">No customer reviews submitted yet.</p>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-3 text-xs max-h-96 overflow-y-auto pr-1">
+                {adminReviews.map((rev) => (
+                  <div key={rev.id} className="p-3.5 rounded-2xl bg-[#FFFDF8] border border-[#09226C]/12 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#09226C]">
+                        {rev.product_name} · {'★'.repeat(Number(rev.rating || 5))}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          rev.status === 'approved'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : rev.status === 'pending'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-red-100 text-red-700'
+                        }`}
+                      >
+                        {rev.status}
+                      </span>
+                    </div>
+                    {rev.title && <p className="font-semibold text-[#09226C]">{rev.title}</p>}
+                    <p className="text-[#09226C]/80">{rev.comment}</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#09226C]/65">
+                      <span>By {rev.user_name} ({rev.order_number})</span>
+                      <div className="flex gap-1.5">
+                        {rev.status !== 'approved' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await apiRequest(`/admin/reviews/${rev.id}`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ status: 'approved' }),
+                              });
+                              loadAll();
+                              showToast('Review approved & published!');
+                            }}
+                            className="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-bold cursor-pointer"
+                          >
+                            Approve
+                          </button>
+                        )}
+                        {rev.status === 'approved' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await apiRequest(`/admin/reviews/${rev.id}`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ status: 'rejected' }),
+                              });
+                              loadAll();
+                              showToast('Review hidden from storefront.');
+                            }}
+                            className="px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-bold cursor-pointer"
+                          >
+                            Hide
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!confirm('Delete this review?')) return;
+                            await apiRequest(`/admin/reviews/${rev.id}`, { method: 'DELETE' });
+                            loadAll();
+                          }}
+                          className="px-2 py-0.5 rounded-full text-red-600 border border-red-200 font-bold cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="grid lg:grid-cols-3 gap-6">
           <div className="bg-white rounded-3xl border border-[#09226C]/10 p-6 space-y-3">
             <h2 className="font-display text-2xl text-[#09226C]">Customers ({customers.length})</h2>
             {customers.length === 0 ? (
@@ -5149,6 +5516,7 @@ export default function AdminPage() {
                 </div>
               ))}
             </div>
+          </div>
           </div>
         </div>
       )}

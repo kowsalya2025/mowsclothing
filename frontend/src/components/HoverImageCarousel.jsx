@@ -28,6 +28,7 @@ export default function HoverImageCarousel({
   className = 'w-full h-full object-cover object-top',
   intervalMs = 1500,
   initialDelayMs = 150,
+  autoPlayMs = 0,
   zoomClass = 'scale-[1.06]',
   hovered,
   showDots = true,
@@ -59,24 +60,37 @@ export default function HoverImageCarousel({
   }, [validImages.length, activeIdx]);
 
   useEffect(() => {
-    if (!isHovered || validImages.length <= 1) {
+    if (validImages.length <= 1) {
       setActiveIdx(0);
       return undefined;
     }
 
-    let repeatTimer = null;
-    const firstTimer = setTimeout(() => {
-      setActiveIdx((prev) => (prev + 1) % validImages.length);
-      repeatTimer = setInterval(() => {
+    if (isHovered) {
+      let repeatTimer = null;
+      const firstTimer = setTimeout(() => {
         setActiveIdx((prev) => (prev + 1) % validImages.length);
-      }, intervalMs);
-    }, initialDelayMs);
+        repeatTimer = setInterval(() => {
+          setActiveIdx((prev) => (prev + 1) % validImages.length);
+        }, intervalMs);
+      }, initialDelayMs);
 
-    return () => {
-      clearTimeout(firstTimer);
-      if (repeatTimer) clearInterval(repeatTimer);
-    };
-  }, [isHovered, validImages.length, intervalMs, initialDelayMs]);
+      return () => {
+        clearTimeout(firstTimer);
+        if (repeatTimer) clearInterval(repeatTimer);
+      };
+    }
+
+    if (autoPlayMs > 0) {
+      const autoTimer = setInterval(() => {
+        setHasInteracted(true);
+        setActiveIdx((prev) => (prev + 1) % validImages.length);
+      }, autoPlayMs);
+      return () => clearInterval(autoTimer);
+    }
+
+    setActiveIdx(0);
+    return undefined;
+  }, [isHovered, autoPlayMs, validImages.length, intervalMs, initialDelayMs]);
 
   const handleMouseEnter = hovered === undefined ? () => setLocalHovered(true) : undefined;
   const handleMouseLeave = hovered === undefined ? () => setLocalHovered(false) : undefined;

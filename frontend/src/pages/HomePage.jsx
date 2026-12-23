@@ -11,6 +11,7 @@ import {
   DEFAULT_CUSTOMER_GALLERY,
   DEFAULT_GENDER_OPTIONS,
   DEFAULT_SHOP_THE_LOOK,
+  extractActiveBannerUrls,
   FALLBACK_PRODUCTS,
   isScheduleActive,
   parseJsonList,
@@ -700,50 +701,52 @@ export default function HomePage() {
 
                 <SmartLink
                   to={settings.promo_banner_link || '/shop'}
-                  className="group lg:col-span-3 rounded-3xl bg-gradient-to-br from-[#FEB50D] via-[#FFC947] to-[#FFF4D6] p-6 border border-[#09226C]/10 shadow-sm mows-card-hover flex flex-col justify-between relative overflow-hidden min-h-[280px]"
+                  onMouseEnter={() => setHoveredKey('promo-card')}
+                  onMouseLeave={() => setHoveredKey(null)}
+                  className="group lg:col-span-3 rounded-3xl bg-gradient-to-br from-[#FEB50D] via-[#FFC947] to-[#FFF4D6] p-4 sm:p-5 border border-[#09226C]/10 shadow-sm mows-card-hover flex flex-col justify-between gap-3 relative overflow-hidden min-h-[420px]"
                 >
                   <svg
-                    className="absolute bottom-0 right-0 w-full h-24 pointer-events-none opacity-90 z-10 animate-mows-swoosh"
+                    className="absolute bottom-0 right-0 w-full h-16 pointer-events-none opacity-85 z-0 animate-mows-swoosh"
                     viewBox="0 0 280 90"
                     preserveAspectRatio="none"
                     aria-hidden="true"
                   >
                     <path d="M0 64 C90 42, 190 78, 280 34 L280 90 L0 90 Z" fill="#09226C" />
                   </svg>
-                  <MowsYellowCrown className="w-9 h-8 absolute top-4 right-4 z-10" />
 
-                  <div className="relative z-10">
-                    <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-[#09226C]/75 mb-1">
-                      MOWS Everyday Edit
-                    </span>
-                    <h3 className="font-display text-4xl text-[#09226C] leading-none">
-                      {(settings.promo_banner_title || 'Style. Comfort. Play.')
-                        .split('.')
-                        .filter(Boolean)
-                        .map((word) => (
-                          <span key={word} className="block">
-                            {word.trim()}.
-                          </span>
-                        ))}
-                    </h3>
+                  {/* Compact Top Header (~22% height) so Carousel Image Fills ~75%+ of the Card */}
+                  <div className="relative z-10 flex items-start justify-between gap-2 shrink-0">
+                    <div>
+                      <span className="inline-block text-[10px] font-extrabold uppercase tracking-widest text-[#09226C]/80">
+                        MOWS Everyday Edit
+                      </span>
+                      <h3 className="font-display text-2xl sm:text-[26px] text-[#09226C] leading-tight mt-0.5">
+                        {settings.promo_banner_title || 'Style. Comfort. Play.'}
+                      </h3>
+                    </div>
+                    <MowsYellowCrown className="w-7 h-6 shrink-0 mt-0.5" />
                   </div>
-                  <div
-                    onMouseEnter={() => setHoveredKey('promo-card')}
-                    onMouseLeave={() => setHoveredKey(null)}
-                    className="w-36 aspect-[4/5] self-end rounded-2xl overflow-hidden mt-3 relative z-10 border-2 border-white shadow-sm bg-white"
-                  >
+
+                  {/* Large Carousel Frame Taking ~75%+ of the Card */}
+                  <div className="flex-1 w-full aspect-[4/5] min-h-[290px] sm:min-h-[340px] rounded-2xl overflow-hidden relative z-10 border-2 border-white shadow-sm bg-white">
                     {(() => {
                       const shownImgs = new Set(displayArrivals.map((p) => p.primary_image));
+                      const customSlides = extractActiveBannerUrls(settings.promo_banners_json);
                       const pool = sectionPreviews?.promo_banner || [];
                       const nonDup = pool.filter((img) => !shownImgs.has(img));
                       const mainPromo = settings.promo_banner_image || '/assets/promo-style.jpg';
-                      const promoImgs = [mainPromo, ...(nonDup.length > 0 ? nonDup : pool)];
+                      const promoImgs =
+                        customSlides.length > 0
+                          ? [...customSlides, ...nonDup]
+                          : [mainPromo, ...(nonDup.length > 0 ? nonDup : pool)];
                       return (
                         <HoverImageCarousel
                           images={promoImgs}
                           fallbackSrc={mainPromo}
-                          alt="Style Comfort Play"
+                          alt="MOWS Everyday Fit"
                           hovered={hoveredKey === 'promo-card'}
+                          autoPlayMs={3800}
+                          showDots
                           className="w-full h-full object-cover object-top"
                         />
                       );

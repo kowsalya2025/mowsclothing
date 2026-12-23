@@ -15,6 +15,7 @@ const {
   slugify,
 } = require('../helpers/auth');
 const { hydrateProduct, getSettingsMap } = require('../helpers/productHelper');
+const { isSmtpConfigured, sendCampaignEmail } = require('../helpers/mailer');
 
 const router = express.Router();
 const upload = multer({
@@ -1037,6 +1038,171 @@ router.post('/admin/staff', requireOwner, async (req, res) => {
     });
     await logAudit(db, req.authUser, 'staff.create', email, `Role: ${role}`);
     return sendSuccess(res, { id: userId, email, role }, 201);
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+// Product Reviews Moderation (Admin)
+router.get('/admin/reviews', async (req, res) => {
+  try {
+    const db = await getDb();
+    const [reviewsRaw, productsRaw] = await Promise.all([
+      db.collection('reviews').find({}).sort({ id: -1 }).limit(200).toArray(),
+      db.collection('products').find({}, { projection: { id: 1, name: 1, slug: 1, sku: 1 } }).toArray(),
+    ]);
+    const prodMap = new Map(productsRaw.map((p) => [Number(p.id), p]));
+    return sendSuccess(
+      res,
+      reviewsRaw.map((r) => {
+        const prod = prodMap.get(Number(r.product_id));
+        return {
+          ...r,
+          _id: undefined,
+          id: Number(r.id),
+          product_name: r.product_name || prod?.name || `Product #${r.product_id}`,
+          product_slug: r.product_slug || prod?.slug || '',
+          product_sku: prod?.sku || '',
+        };
+      })
+    );
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.patch('/admin/reviews/:id', async (req, res) => {
+  try {
+    const db = await getDb();
+    const id = Number(req.params.id);
+    const status = ['approved', 'pending', 'rejected'].includes(req.body?.status) ? req.body.status : 'approved';
+    await db.collection('reviews').updateOne({ id }, { $set: { status } });
+    await logAudit(db, req.authUser, 'review.moderate', `review#${id}`, `Status: ${status}`);
+    return sendSuccess(res, { id, status });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.delete('/admin/reviews/:id', async (req, res) => {
+  try {
+    const db = await getDb();
+    const id = Number(req.params.id);
+    await db.collection('reviews').deleteOne({ id });
+    await logAudit(db, req.authUser, 'review.delete', `review#${id}`);
+    return sendSuccess(res, { deleted: true });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+// Offer & New Arrival Broadcast Campaigns (Admin)
+router.get('/admin/campaigns', async (req, res) => {
+  try {
+    const db = await getDb();
+    const rows = await db.collection('campaigns').find({}).sort({ id: -1 }).limit(25).toArray();
+    return sendSuccess(res, {
+      smtp_configured: isSmtpConfigured(),
+      campaigns: rows.map((c) => ({ ...c, _id: undefined, id: Number(c.id) })),
+    });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.post('/admin/campaigns/send', async (req, res) => {
+  try {
+    const db = await getDb();
+    requireFields(req.body, ['subject', 'message']);
+    const subject = cleanString(req.body.subject, 160);
+    const heading = cleanString(req.body.heading || subject, 180);
+    const message = String(req.body.message || '').trim().slice(0, 3000);
+    const campaignType = req.body.campaign_type === 'new_arrival' ? 'new_arrival' : 'offer';
+    const audience = ['subscribers', 'customers', 'all'].includes(req.body.audience) ? req.body.audience : 'all';
+    const couponCode = cleanString(req.body.coupon_code || '', 40).toUpperCase();
+    const ctaLabel = cleanString(req.body.cta_label || (campaignType === 'new_arrival' ? 'Shop New Arrivals' : 'Claim Offer Now'), 60);
+    const ctaUrl = cleanString(req.body.cta_url || (campaignType === 'new_arrival' ? '/new-arrivals' : '/shop?on_sale=1'), 300);
+
+    const recipientsMap = new Map();
+    if (audience === 'subscribers' || audience === 'all') {
+      const subs = await db.collection('newsletter_subscribers').find({}).toArray();
+      for (const s of subs) {
+        const em = String(s.email || '').trim().toLowerCase();
+        if (isValidEmail(em) && !recipientsMap.has(em)) {
+          recipientsMap.set(em, { email: em, name: 'MOWS Style Club Member' });
+        }
+      }
+    }
+    if (audience === 'customers' || audience === 'all') {
+      const custs = await db.collection('users').find({ role: 'customer' }).toArray();
+      for (const u of custs) {
+        const em = String(u.email || '').trim().toLowerCase();
+        if (isValidEmail(em)) {
+          recipientsMap.set(em, { email: em, name: u.name || 'MOWS Customer' });
+        }
+      }
+    }
+
+    const recipients = Array.from(recipientsMap.values());
+    let sentCount = 0;
+    let failedCount = 0;
+    const smtpConfigured = isSmtpConfigured();
+
+    if (smtpConfigured) {
+      for (const r of recipients) {
+        const resMail = await sendCampaignEmail({
+          toEmail: r.email,
+          name: r.name,
+          subject,
+          heading,
+          message,
+          campaignType,
+          couponCode,
+          ctaLabel,
+          ctaUrl,
+        });
+        if (resMail.sent) sentCount++;
+        else failedCount++;
+      }
+    }
+
+    const campDoc = {
+      id: await nextId(db, 'campaigns'),
+      subject,
+      heading,
+      message,
+      campaign_type: campaignType,
+      audience,
+      coupon_code: couponCode,
+      cta_label: ctaLabel,
+      cta_url: ctaUrl,
+      total_recipients: recipients.length,
+      sent_count: sentCount,
+      failed_count: failedCount,
+      delivery_mode: smtpConfigured ? 'smtp' : 'staging_logged',
+      sent_by: req.authUser?.email || 'admin',
+      created_at: new Date().toISOString(),
+    };
+
+    await db.collection('campaigns').insertOne(campDoc);
+    await logAudit(
+      db,
+      req.authUser,
+      'campaign.send',
+      `${campaignType}:${audience}`,
+      `${subject} (${recipients.length} recipients, sent=${sentCount})`
+    );
+
+    return sendSuccess(res, {
+      campaign: { ...campDoc, _id: undefined },
+      smtp_configured: smtpConfigured,
+      total_recipients: recipients.length,
+      sent_count: sentCount,
+      failed_count: failedCount,
+      message: smtpConfigured
+        ? `Sent "${subject}" to ${sentCount} of ${recipients.length} recipients.`
+        : `Campaign logged in staging mode for ${recipients.length} recipients (configure SMTP_* in .env for live email delivery).`,
+    });
   } catch (err) {
     return sendError(res, err.message, 500);
   }

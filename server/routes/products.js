@@ -1,7 +1,23 @@
 const express = require('express');
-const { getDb } = require('../db');
-const { cleanString, sendSuccess, sendError } = require('../helpers/auth');
+const { getDb, nextId } = require('../db');
+const { cleanString, currentUser, requireUser, sendSuccess, sendError } = require('../helpers/auth');
 const { hydrateProduct, getCatalogRules, getSettingsMap } = require('../helpers/productHelper');
+
+async function findDeliveredOrderForProduct(db, authUser, productId) {
+  if (!authUser || !productId) return null;
+  const uid = Number(authUser.sub || 0);
+  const email = String(authUser.email || '').trim().toLowerCase();
+  const userFilters = [];
+  if (uid > 0) userFilters.push({ user_id: uid });
+  if (email) userFilters.push({ customer_email: email });
+  if (userFilters.length === 0) return null;
+
+  return db.collection('orders').findOne({
+    order_status: 'delivered',
+    $or: userFilters,
+    'items.product_id': Number(productId),
+  });
+}
 
 const router = express.Router();
 
@@ -366,11 +382,112 @@ router.get('/products/:slug', async (req, res) => {
       alsoLiked.push(...fill);
     }
 
+    const authUser = currentUser(req);
+    const reviewsEnabled = settings.reviews_enabled !== '0';
+    const [approvedReviews, deliveredOrder, existingUserReview] = await Promise.all([
+      reviewsEnabled
+        ? db.collection('reviews').find({ product_id: product.id, status: 'approved' }).sort({ id: -1 }).limit(50).toArray()
+        : [],
+      authUser && reviewsEnabled ? findDeliveredOrderForProduct(db, authUser, product.id) : null,
+      authUser
+        ? db.collection('reviews').findOne({ product_id: product.id, user_id: Number(authUser.sub) })
+        : null,
+    ]);
+
+    const cleanReviews = approvedReviews.map((r) => ({ ...r, _id: undefined, id: Number(r.id) }));
+    const reviewCount = cleanReviews.length;
+    const avgRating = reviewCount
+      ? Math.round((cleanReviews.reduce((s, r) => s + Number(r.rating || 0), 0) / reviewCount) * 10) / 10
+      : 0;
+
     return sendSuccess(res, {
       product,
       related,
       also_liked: alsoLiked,
+      reviews: cleanReviews,
+      review_stats: {
+        average_rating: avgRating,
+        review_count: reviewCount,
+        reviews_enabled: reviewsEnabled,
+      },
+      can_review: Boolean(reviewsEnabled && deliveredOrder && !existingUserReview),
+      already_reviewed: Boolean(existingUserReview),
+      has_delivered_purchase: Boolean(deliveredOrder),
     });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.post('/products/:slug/reviews', requireUser, async (req, res) => {
+  try {
+    const db = await getDb();
+    const slug = cleanString(req.params.slug, 160);
+    const [prodDoc, settings] = await Promise.all([
+      db.collection('products').findOne({ slug, status: 'active' }),
+      getSettingsMap(db),
+    ]);
+
+    if (!prodDoc) return sendError(res, 'Product not found.', 404);
+    if (settings.reviews_enabled === '0') {
+      return sendError(res, 'Product reviews are currently disabled by store admin.', 403);
+    }
+
+    const deliveredOrder = await findDeliveredOrderForProduct(db, req.authUser, prodDoc.id);
+    if (!deliveredOrder) {
+      return sendError(res, 'You can add a review once you purchase this product and your order is delivered.', 403);
+    }
+
+    const dup = await db.collection('reviews').findOne({
+      product_id: Number(prodDoc.id),
+      user_id: Number(req.authUser.sub),
+    });
+    if (dup) {
+      return sendError(res, 'You have already submitted a review for this product.', 409);
+    }
+
+    const rating = Math.round(Number(req.body?.rating || 0));
+    const title = cleanString(req.body?.title || '', 120);
+    const comment = cleanString(req.body?.comment || '', 1000);
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+      return sendError(res, 'Please select a star rating between 1 and 5.', 422);
+    }
+    if (comment.length < 3) {
+      return sendError(res, 'Please write a brief review comment (minimum 3 characters).', 422);
+    }
+
+    const requiresApproval = settings.reviews_require_approval === '1';
+    const reviewStatus = requiresApproval ? 'pending' : 'approved';
+    const doc = {
+      id: await nextId(db, 'reviews'),
+      product_id: Number(prodDoc.id),
+      product_name: prodDoc.name,
+      product_slug: prodDoc.slug,
+      user_id: Number(req.authUser.sub),
+      user_name: cleanString(req.authUser.name || deliveredOrder.customer_name || 'MOWS Customer', 100),
+      user_email: String(req.authUser.email || deliveredOrder.customer_email || '').toLowerCase(),
+      order_id: Number(deliveredOrder.id),
+      order_number: deliveredOrder.order_number,
+      rating,
+      title,
+      comment,
+      status: reviewStatus,
+      verified_purchase: true,
+      created_at: new Date().toISOString(),
+    };
+
+    await db.collection('reviews').insertOne(doc);
+    return sendSuccess(
+      res,
+      {
+        review: { ...doc, _id: undefined },
+        requires_approval: requiresApproval,
+        message: requiresApproval
+          ? 'Review submitted! It will appear once approved by Store Admin.'
+          : 'Thank you! Your verified review has been published.',
+      },
+      201
+    );
   } catch (err) {
     return sendError(res, err.message, 500);
   }

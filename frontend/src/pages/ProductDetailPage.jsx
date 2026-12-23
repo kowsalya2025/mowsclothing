@@ -13,6 +13,7 @@ import {
   Ruler,
   ShieldCheck,
   ShoppingBag,
+  Star,
   Truck,
   X,
   ZoomIn,
@@ -29,11 +30,18 @@ import { buildWhatsAppUrl, WhatsAppIcon } from '../components/WhatsAppIcon';
 export default function ProductDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { addToCart, toggleWishlist, isWishlisted, settings, recordViewedProduct } = useStore();
+  const { addToCart, toggleWishlist, isWishlisted, settings, recordViewedProduct, user } = useStore();
 
   const [product, setProduct] = useState(null);
   const [related, setRelated] = useState([]);
   const [alsoLiked, setAlsoLiked] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [reviewStats, setReviewStats] = useState({ average_rating: 0, review_count: 0, reviews_enabled: true });
+  const [canReview, setCanReview] = useState(false);
+  const [alreadyReviewed, setAlreadyReviewed] = useState(false);
+  const [reviewForm, setReviewForm] = useState({ rating: 5, title: '', comment: '' });
+  const [reviewMsg, setReviewMsg] = useState({ type: '', text: '' });
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeImage, setActiveImage] = useState(0);
   const [galleryHovered, setGalleryHovered] = useState(false);
@@ -77,6 +85,10 @@ export default function ProductDetailPage() {
         recordViewedProduct(p);
         setRelated(data.related || []);
         setAlsoLiked(data.also_liked || []);
+        setReviews(data.reviews || []);
+        setReviewStats(data.review_stats || { average_rating: 0, review_count: 0, reviews_enabled: true });
+        setCanReview(Boolean(data.can_review));
+        setAlreadyReviewed(Boolean(data.already_reviewed));
         const variantsList = p.variants || [];
         const firstVar = variantsList.find((v) => Number(v.stock_qty) > 0) || variantsList[0];
         if (firstVar) {
@@ -427,6 +439,19 @@ export default function ProductDetailPage() {
             <h1 className="font-display text-3xl sm:text-4xl text-[#09226C] mt-1 leading-tight">
               {product.name}
             </h1>
+            {reviewStats.review_count > 0 && (
+              <a href="#reviews" className="inline-flex items-center gap-1.5 mt-1.5 text-xs font-bold text-[#09226C] hover:underline">
+                <span className="inline-flex items-center gap-0.5 text-[#FEB50D]">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <Star
+                      key={n}
+                      className={`w-3.5 h-3.5 ${n <= Math.round(reviewStats.average_rating) ? 'fill-[#FEB50D] text-[#FEB50D]' : 'text-gray-300'}`}
+                    />
+                  ))}
+                </span>
+                <span>{reviewStats.average_rating} / 5 ({reviewStats.review_count} verified {reviewStats.review_count === 1 ? 'review' : 'reviews'})</span>
+              </a>
+            )}
             <div className="flex flex-wrap items-center gap-3 mt-3">
               <span className="text-2xl sm:text-3xl font-extrabold text-[#09226C]">
                 {formatINR(effectivePrice)}
@@ -717,6 +742,149 @@ export default function ProductDetailPage() {
           </div>
         )}
       </section>
+
+      {/* Verified Buyer Product Reviews (Admin Controlled) */}
+      {reviewStats.reviews_enabled !== false && (
+        <section id="reviews" className="mt-10 bg-white rounded-3xl border border-[#09226C]/10 p-6 sm:p-8 shadow-xs space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#09226C]/10 pb-4">
+            <div>
+              <h2 className="font-display text-2xl sm:text-3xl text-[#09226C] inline-flex items-center gap-2">
+                <Star className="w-6 h-6 fill-[#FEB50D] text-[#FEB50D]" />
+                <span>VERIFIED CUSTOMER REVIEWS</span>
+              </h2>
+              <p className="text-xs sm:text-sm text-[#09226C]/70 mt-0.5">
+                {reviewStats.review_count > 0
+                  ? `${reviewStats.average_rating} out of 5 stars based on ${reviewStats.review_count} delivered orders.`
+                  : 'Verified buyers can rate & review this item once delivered.'}
+              </p>
+            </div>
+            {reviewStats.review_count > 0 && (
+              <div className="px-4 py-2 rounded-2xl bg-[#FFF9EB] border border-[#FEB50D]/60 text-center">
+                <p className="font-display text-2xl text-[#09226C] leading-none">{reviewStats.average_rating} ★</p>
+                <p className="text-[10px] font-bold text-[#09226C]/65 mt-0.5">{reviewStats.review_count} Verified</p>
+              </div>
+            )}
+          </div>
+
+          {canReview ? (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setReviewSubmitting(true);
+                setReviewMsg({ type: '', text: '' });
+                try {
+                  const res = await apiRequest(`/products/${product.slug}/reviews`, {
+                    method: 'POST',
+                    body: JSON.stringify(reviewForm),
+                  });
+                  setCanReview(false);
+                  setAlreadyReviewed(true);
+                  if (!res.requires_approval && res.review) {
+                    setReviews((prev) => [res.review, ...prev]);
+                    setReviewStats((prev) => {
+                      const nextCount = prev.review_count + 1;
+                      const nextAvg = Math.round(((prev.average_rating * prev.review_count + Number(reviewForm.rating)) / nextCount) * 10) / 10;
+                      return { ...prev, review_count: nextCount, average_rating: nextAvg };
+                    });
+                  }
+                  setReviewMsg({ type: 'ok', text: res.message || 'Thank you for your review!' });
+                } catch (err) {
+                  setReviewMsg({ type: 'err', text: err.message });
+                } finally {
+                  setReviewSubmitting(false);
+                }
+              }}
+              className="rounded-2xl border border-[#FEB50D]/60 bg-[#FFFDF8] p-4 sm:p-5 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-[#09226C]">
+                  ✓ Delivered Purchase Eligible — Rate This Product
+                </span>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setReviewForm((f) => ({ ...f, rating: n }))}
+                      aria-label={`Rate ${n} stars`}
+                      className="p-1 cursor-pointer"
+                    >
+                      <Star
+                        className={`w-5 h-5 ${n <= reviewForm.rating ? 'fill-[#FEB50D] text-[#FEB50D]' : 'text-gray-300'}`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <input
+                value={reviewForm.title}
+                onChange={(e) => setReviewForm({ ...reviewForm, title: e.target.value })}
+                placeholder="Headline (e.g. Super soft fabric for my 7-year-old)"
+                className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+              />
+              <textarea
+                required
+                rows={3}
+                value={reviewForm.comment}
+                onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
+                placeholder="Share quality, fit, and wash feedback..."
+                className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+              />
+              <button
+                type="submit"
+                disabled={reviewSubmitting}
+                className="px-5 py-2 rounded-full bg-[#09226C] text-white text-xs font-bold hover:bg-[#FEB50D] hover:text-[#09226C] cursor-pointer disabled:opacity-50"
+              >
+                {reviewSubmitting ? 'Submitting...' : 'Submit Verified Review'}
+              </button>
+            </form>
+          ) : (
+            <div className="rounded-2xl bg-[#FFF9EB]/70 border border-[#09226C]/10 px-4 py-3 text-xs text-[#09226C]/75">
+              {reviewMsg.text ? (
+                <span className={reviewMsg.type === 'err' ? 'text-red-600 font-bold' : 'text-emerald-700 font-bold'}>
+                  {reviewMsg.text}
+                </span>
+              ) : alreadyReviewed ? (
+                <span>✓ You have already submitted a verified review for this product.</span>
+              ) : user ? (
+                <span>Only customers with a <strong>delivered</strong> order for this product can leave a review.</span>
+              ) : (
+                <span>
+                  Purchased this outfit?{' '}
+                  <Link to="/account" className="font-bold text-[#09226C] underline">Sign in</Link> once delivered to share your review.
+                </span>
+              )}
+            </div>
+          )}
+
+          {reviews.length > 0 && (
+            <div className="grid md:grid-cols-2 gap-4">
+              {reviews.map((rev) => (
+                <div key={rev.id} className="rounded-2xl border border-[#09226C]/10 bg-[#FFFDF8] p-4 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <Star
+                          key={n}
+                          className={`w-3.5 h-3.5 ${n <= Number(rev.rating) ? 'fill-[#FEB50D] text-[#FEB50D]' : 'text-gray-300'}`}
+                        />
+                      ))}
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                      ✓ Verified Purchase
+                    </span>
+                  </div>
+                  {rev.title && <p className="font-bold text-sm text-[#09226C]">{rev.title}</p>}
+                  <p className="text-xs text-[#09226C]/80 leading-relaxed">{rev.comment}</p>
+                  <p className="text-[11px] text-[#09226C]/55">
+                    {rev.user_name} · {String(rev.created_at || '').slice(0, 10)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Customers Who Purchased This Also Liked */}
       {alsoLiked.length > 0 && (
