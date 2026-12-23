@@ -120,15 +120,6 @@ function DynamicLinkField({ label, value, onChange, categories = [], collections
           </optgroup>
         </select>
       </div>
-      {frameFitter && (
-        <ImageFrameFitterModal
-          config={frameFitter}
-          onClose={() => setFrameFitter(null)}
-          onSaveFile={async (file, folder) => {
-            await handleUploadImage(file, folder || frameFitter.folder || 'banners', frameFitter.onApply, true);
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -355,15 +346,6 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
             })}
           </div>
         </div>
-      )}
-      {frameFitter && (
-        <ImageFrameFitterModal
-          config={frameFitter}
-          onClose={() => setFrameFitter(null)}
-          onSaveFile={async (file, folder) => {
-            await handleUploadImage(file, folder || frameFitter.folder || 'banners', frameFitter.onApply, true);
-          }}
-        />
       )}
     </div>
   );
@@ -661,15 +643,6 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
           </div>
         )}
       </div>
-      {frameFitter && (
-        <ImageFrameFitterModal
-          config={frameFitter}
-          onClose={() => setFrameFitter(null)}
-          onSaveFile={async (file, folder) => {
-            await handleUploadImage(file, folder || frameFitter.folder || 'banners', frameFitter.onApply, true);
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -941,15 +914,6 @@ function OptionalShowcaseEditor({
             </div>
           ))}
         </div>
-      )}
-      {frameFitter && (
-        <ImageFrameFitterModal
-          config={frameFitter}
-          onClose={() => setFrameFitter(null)}
-          onSaveFile={async (file, folder) => {
-            await handleUploadImage(file, folder || frameFitter.folder || 'banners', frameFitter.onApply, true);
-          }}
-        />
       )}
     </div>
   );
