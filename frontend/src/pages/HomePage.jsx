@@ -27,7 +27,7 @@ import {
 const DOODLE_ICONS = ['crown', 'sun', 'star', 'crown', 'mountain'];
 
 function getMobileBannerImageClass(fitMode, mobileSrc, desktopSrc) {
-  if (fitMode === 'contain') return 'h-auto object-contain';
+  if (fitMode !== 'cover') return 'h-auto object-contain';
   if (mobileSrc && mobileSrc !== desktopSrc) return 'aspect-[4/5] object-cover';
   return 'aspect-[4/3] object-cover';
 }
@@ -226,7 +226,7 @@ export default function HomePage() {
       {/* Section 3: Dynamic Hero / Campaign Banner Carousel (Skeleton while hydrating to avoid old-banner flash) */}
       {storeLoading ? (
         <section className="max-w-[1320px] mx-auto sm:px-6 lg:px-8 sm:py-4">
-          <div className="w-full aspect-[4/3] sm:aspect-[8/3] sm:rounded-2xl bg-[#FFF4D6]/80 animate-pulse border border-[#09226C]/10" />
+          <div className="w-full aspect-[4/3] sm:aspect-[12/5] sm:rounded-2xl bg-[#FFF4D6]/80 animate-pulse border border-[#09226C]/10" />
         </section>
       ) : activeSlide && (
       <section
@@ -265,9 +265,9 @@ export default function HomePage() {
                     alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
                     style={{ objectPosition: heroFocal }}
                     className={`hidden sm:block w-full ${
-                      activeSlide.fit_mode === 'contain'
+                      activeSlide.fit_mode !== 'cover'
                         ? 'h-auto sm:max-h-[520px] object-contain'
-                        : 'aspect-[8/3] object-cover'
+                        : 'aspect-[12/5] object-cover'
                     } mx-auto transition-transform duration-700 ease-out ${
                       heroHovered ? 'scale-[1.02]' : 'scale-100'
                     }`}
@@ -296,9 +296,9 @@ export default function HomePage() {
                     alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
                     style={{ objectPosition: heroFocal }}
                     className={`hidden sm:block relative z-10 w-full ${
-                      activeSlide.fit_mode === 'contain'
+                      activeSlide.fit_mode !== 'cover'
                         ? 'h-auto sm:max-h-[520px] object-contain'
-                        : 'aspect-[8/3] object-cover'
+                        : 'aspect-[12/5] object-cover'
                     } mx-auto transition-transform duration-700 ease-out ${
                       heroHovered ? 'scale-[1.02]' : 'scale-100'
                     }`}
@@ -759,9 +759,9 @@ export default function HomePage() {
                         alt={activeMidSlide.alt_text || activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
                         style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
                         className={`hidden sm:block w-full ${
-                          activeMidSlide.fit_mode === 'contain'
+                          activeMidSlide.fit_mode !== 'cover'
                             ? 'h-auto sm:max-h-[500px] object-contain'
-                            : 'aspect-[8/3] object-cover'
+                            : 'aspect-[12/5] object-cover'
                         } mx-auto transition-transform duration-700 ease-out ${
                           midHovered ? 'scale-[1.02]' : 'scale-100'
                         }`}
@@ -790,9 +790,9 @@ export default function HomePage() {
                         alt={activeMidSlide.alt_text || activeMidSlide.title || 'MOWS Promotional Showcase'}
                         style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
                         className={`hidden sm:block relative z-10 w-full ${
-                          activeMidSlide.fit_mode === 'contain'
+                          activeMidSlide.fit_mode !== 'cover'
                             ? 'h-auto sm:max-h-[500px] object-contain'
-                            : 'aspect-[8/3] object-cover'
+                            : 'aspect-[12/5] object-cover'
                         } mx-auto transition-transform duration-700 ease-out ${
                           midHovered ? 'scale-[1.02]' : 'scale-100'
                         }`}

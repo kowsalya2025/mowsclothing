@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Check,
@@ -15,6 +16,7 @@ import {
   Truck,
   X,
   ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { apiRequest, formatINR } from '../lib/api';
 import { FALLBACK_PRODUCTS } from '../lib/fallbackData';
@@ -42,8 +44,13 @@ export default function ProductDetailPage() {
   const [pinStatus, setPinStatus] = useState(null);
   const [activeTab, setActiveTab] = useState('details');
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [zoomPan, setZoomPan] = useState({ x: 0, y: 0 });
+  const [hoverOrigin, setHoverOrigin] = useState({ x: 50, y: 50 });
+  const [hoverLensOn, setHoverLensOn] = useState(false);
   const [loadError, setLoadError] = useState('');
   const touchStartXRef = useRef(null);
+  const zoomDragRef = useRef(null);
 
   const imageCount = product?.images?.length || 1;
 
@@ -54,6 +61,8 @@ export default function ProductDetailPage() {
     setPinStatus(null);
     setActiveTab('details');
     setZoomOpen(false);
+    setZoomScale(1);
+    setZoomPan({ x: 0, y: 0 });
     setLoadError('');
 
     apiRequest(`/products/${slug}`)
@@ -179,6 +188,12 @@ export default function ProductDetailPage() {
     variants.map((v) => Number(v.price_override ?? product.price))
   ).size > 1;
 
+  const openZoomViewer = (idx = activeImage, initialScale = 1) => {
+    setActiveImage(idx);
+    setZoomScale(initialScale);
+    setZoomPan({ x: 0, y: 0 });
+    setZoomOpen(true);
+  };
   const handleAdd = (buyNow = false) => {
     if (!activeVariant || activeVariant.is_blocked || activeVariant.is_age_blocked || Number(activeVariant.stock_qty) <= 0) return;
     addToCart(
@@ -289,7 +304,18 @@ export default function ProductDetailPage() {
 
           <div
             onMouseEnter={() => setGalleryHovered(true)}
-            onMouseLeave={() => setGalleryHovered(false)}
+            onMouseLeave={() => {
+              setGalleryHovered(false);
+              setHoverLensOn(false);
+            }}
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (!rect.width || !rect.height) return;
+              const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+              const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+              setHoverOrigin({ x, y });
+              setHoverLensOn(true);
+            }}
             onTouchStart={(e) => {
               touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
             }}
@@ -306,21 +332,27 @@ export default function ProductDetailPage() {
             <MowsYellowCrown className="w-8 h-7 absolute top-3 left-3 z-10 pointer-events-none" />
             <button
               type="button"
-              onClick={() => setZoomOpen(true)}
+              onClick={() => openZoomViewer(activeImage, 2)}
               aria-label="Zoom product photo"
-              className="absolute top-3 right-3 z-20 w-9 h-9 rounded-full bg-white/90 text-[#09226C] border border-[#09226C]/15 shadow-xs flex items-center justify-center hover:bg-[#FEB50D] transition cursor-pointer"
+              className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 text-[#09226C] border border-[#09226C]/15 shadow-xs text-[11px] font-bold hover:bg-[#FEB50D] transition cursor-pointer"
             >
-              <ZoomIn className="w-4 h-4" />
+              <ZoomIn className="w-3.5 h-3.5" />
+              <span>Zoom</span>
             </button>
-            <div className="relative w-full h-full rounded-2xl overflow-hidden cursor-zoom-in" onClick={() => setZoomOpen(true)}>
+            <div className="relative w-full h-full rounded-2xl overflow-hidden cursor-zoom-in" onClick={() => openZoomViewer(activeImage, 2)}>
               {images.map((img, idx) => (
                 <img
                   key={`${img.image_url}-${idx}`}
                   src={img.image_url || '/assets/products/mini-rebels-tee.jpg'}
                   alt={img.alt_text || product.name}
-                  className={`absolute inset-0 w-full h-full object-cover object-top rounded-2xl transition-all duration-500 ease-out ${
+                  style={
+                    idx === activeImage && hoverLensOn
+                      ? { transformOrigin: `${hoverOrigin.x}% ${hoverOrigin.y}%` }
+                      : undefined
+                  }
+                  className={`absolute inset-0 w-full h-full object-cover object-top rounded-2xl transition-opacity duration-300 ease-out ${
                     idx === activeImage
-                      ? `opacity-100 z-[1] ${galleryHovered ? 'scale-[1.05]' : 'scale-100'}`
+                      ? `opacity-100 z-[1] ${hoverLensOn ? 'scale-[1.65]' : 'scale-100 transition-transform duration-300'}`
                       : 'opacity-0 z-0 scale-100 pointer-events-none'
                   }`}
                   onError={(e) => {
@@ -745,40 +777,143 @@ export default function ProductDetailPage() {
         </button>
       </div>
 
-      {/* Lightbox Image Zoom Modal */}
-      {zoomOpen && (
+      {/* Interactive Product Lightbox Zoom & Pan Modal (Portal above sticky header) */}
+      {zoomOpen &&
+        createPortal(
         <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-[999] bg-black/90 backdrop-blur-xs flex flex-col items-center justify-between p-3 sm:p-5"
           onClick={() => setZoomOpen(false)}
         >
-          <button
-            type="button"
-            onClick={() => setZoomOpen(false)}
-            aria-label="Close zoom preview"
-            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white text-[#09226C] flex items-center justify-center shadow-lg cursor-pointer"
+          <div
+            className="w-full max-w-4xl flex flex-wrap items-center justify-between gap-2 text-white z-20"
+            onClick={(e) => e.stopPropagation()}
           >
-            <X className="w-5 h-5" />
-          </button>
-          <div className="max-w-3xl w-full max-h-[85vh] flex items-center justify-center relative" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-1.5 bg-white/10 backdrop-blur-md px-2.5 py-1.5 rounded-full">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = Math.max(1, Number((zoomScale - 0.5).toFixed(2)));
+                  setZoomScale(next);
+                  if (next === 1) setZoomPan({ x: 0, y: 0 });
+                }}
+                aria-label="Zoom out"
+                className="p-1.5 rounded-full hover:bg-white/20 cursor-pointer"
+              >
+                <ZoomOut className="w-4 h-4" />
+              </button>
+              {[1, 2, 3].map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => {
+                    setZoomScale(lvl);
+                    if (lvl === 1) setZoomPan({ x: 0, y: 0 });
+                  }}
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-bold cursor-pointer ${
+                    Math.abs(zoomScale - lvl) < 0.25 ? 'bg-[#FEB50D] text-[#09226C]' : 'bg-white/15 text-white hover:bg-white/25'
+                  }`}
+                >
+                  {lvl}×
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setZoomScale((s) => Math.min(3.5, Number((s + 0.5).toFixed(2))))}
+                aria-label="Zoom in"
+                className="p-1.5 rounded-full hover:bg-white/20 cursor-pointer"
+              >
+                <ZoomIn className="w-4 h-4" />
+              </button>
+              <span className="text-[11px] text-white/75 px-2 hidden sm:inline">
+                {zoomScale > 1 ? 'Drag image to inspect details' : 'Click photo to zoom in'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setZoomOpen(false)}
+              aria-label="Close zoom preview"
+              className="w-9 h-9 rounded-full bg-white text-[#09226C] flex items-center justify-center shadow-lg cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div
+            className="flex-1 w-full max-w-4xl flex items-center justify-center relative my-2 overflow-hidden rounded-2xl select-none touch-none"
+            onClick={(e) => e.stopPropagation()}
+            onWheel={(e) => {
+              e.preventDefault();
+              const delta = e.deltaY < 0 ? 0.35 : -0.35;
+              setZoomScale((prev) => {
+                const next = Math.max(1, Math.min(3.5, Number((prev + delta).toFixed(2))));
+                if (next === 1) setZoomPan({ x: 0, y: 0 });
+                return next;
+              });
+            }}
+            onPointerDown={(e) => {
+              if (zoomScale <= 1) return;
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              zoomDragRef.current = { sx: e.clientX, sy: e.clientY, px: zoomPan.x, py: zoomPan.y, moved: false };
+            }}
+            onPointerMove={(e) => {
+              if (!zoomDragRef.current) return;
+              const dx = e.clientX - zoomDragRef.current.sx;
+              const dy = e.clientY - zoomDragRef.current.sy;
+              if (Math.abs(dx) > 3 || Math.abs(dy) > 3) zoomDragRef.current.moved = true;
+              setZoomPan({
+                x: Math.max(-320, Math.min(320, zoomDragRef.current.px + dx)),
+                y: Math.max(-320, Math.min(320, zoomDragRef.current.py + dy)),
+              });
+            }}
+            onPointerUp={() => {
+              const wasMoved = zoomDragRef.current?.moved;
+              zoomDragRef.current = null;
+              if (!wasMoved) {
+                if (zoomScale <= 1) setZoomScale(2);
+                else {
+                  setZoomScale(1);
+                  setZoomPan({ x: 0, y: 0 });
+                }
+              }
+            }}
+          >
             <img
               src={images[activeImage]?.image_url || '/assets/products/mini-rebels-tee.jpg'}
               alt={images[activeImage]?.alt_text || product.name}
-              className="max-h-[82vh] w-auto max-w-full rounded-2xl object-contain bg-[#FFF9EB]"
+              draggable={false}
+              onClick={() => {
+                if (zoomScale <= 1) setZoomScale(2);
+              }}
+              style={{
+                transform: `translate(${zoomPan.x}px, ${zoomPan.y}px) scale(${zoomScale})`,
+              }}
+              className={`max-h-[70vh] w-auto max-w-full rounded-2xl object-contain bg-[#FFF9EB] transition-transform duration-150 ${
+                zoomScale > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
+              }`}
             />
             {images.length > 1 && (
               <>
                 <button
                   type="button"
-                  onClick={() => setActiveImage((prev) => (prev - 1 + images.length) % images.length)}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 text-[#09226C] flex items-center justify-center shadow-md cursor-pointer"
+                  onClick={() => {
+                    setActiveImage((prev) => (prev - 1 + images.length) % images.length);
+                    setZoomScale(1);
+                    setZoomPan({ x: 0, y: 0 });
+                  }}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 text-[#09226C] flex items-center justify-center shadow-md cursor-pointer z-20"
                   aria-label="Previous image"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveImage((prev) => (prev + 1) % images.length)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 text-[#09226C] flex items-center justify-center shadow-md cursor-pointer"
+                  onClick={() => {
+                    setActiveImage((prev) => (prev + 1) % images.length);
+                    setZoomScale(1);
+                    setZoomPan({ x: 0, y: 0 });
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 text-[#09226C] flex items-center justify-center shadow-md cursor-pointer z-20"
                   aria-label="Next image"
                 >
                   <ChevronRight className="w-5 h-5" />
@@ -786,7 +921,28 @@ export default function ProductDetailPage() {
               </>
             )}
           </div>
-        </div>
+
+          {images.length > 1 && (
+            <div className="flex items-center gap-2 overflow-x-auto max-w-full py-1 px-2" onClick={(e) => e.stopPropagation()}>
+              {images.map((im, idx) => (
+                <button
+                  key={`${im.image_url}-${idx}`}
+                  type="button"
+                  onClick={() => {
+                    setActiveImage(idx);
+                    setZoomPan({ x: 0, y: 0 });
+                  }}
+                  className={`w-14 h-14 rounded-xl overflow-hidden border-2 shrink-0 cursor-pointer ${
+                    activeImage === idx ? 'border-[#FEB50D]' : 'border-white/30 opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  <img src={im.image_url} alt="" className="w-full h-full object-cover object-top" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -631,7 +631,7 @@ export default function ShopPage({ mode = 'all' }) {
               src={bannerImage}
               alt={activeBannerSlide?.alt_text || pageTitle}
               style={{ objectPosition: activeBannerSlide?.focal_point || 'center' }}
-              className={`hidden sm:block relative z-10 w-full aspect-[8/3] object-cover mx-auto transition-transform duration-700 ease-out ${
+              className={`hidden sm:block relative z-10 w-full h-auto sm:max-h-[500px] object-contain mx-auto transition-transform duration-700 ease-out ${
                 bannerHovered ? 'scale-[1.02]' : 'scale-100'
               }`}
               onError={(e) => {
@@ -644,9 +644,9 @@ export default function ShopPage({ mode = 'all' }) {
               style={{ objectPosition: activeBannerSlide?.focal_point || 'center' }}
               className={`sm:hidden relative z-10 w-full ${
                 activeBannerSlide?.mobile_image && activeBannerSlide.mobile_image !== bannerImage
-                  ? 'aspect-[4/5]'
-                  : 'aspect-[4/3]'
-              } object-cover mx-auto block`}
+                  ? 'aspect-[4/5] object-cover'
+                  : 'h-auto object-contain'
+              } mx-auto block`}
               onError={(e) => {
                 e.currentTarget.src = '/assets/theme/brush-frame-doodles.png';
               }}

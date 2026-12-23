@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiRequest, formatINR } from '../lib/api';
+import ImageFrameFitterModal, { FrameFitButton, ImageFitStatus } from '../components/ImageFrameFitterModal';
 import {
   DEFAULT_AGE_CATEGORIES,
   DEFAULT_CUSTOMER_GALLERY,
@@ -35,9 +36,9 @@ import {
 } from '../lib/fallbackData';
 
 const SUGGESTED_MEDIA = {
-  HERO_CAROUSEL: 'Desktop 1920 × 760 px (8:3 wide) · Mobile 1080 × 1350 px (4:5 optional)',
-  MID_CAROUSEL: 'Desktop 1920 × 760 px (8:3 wide) · Mobile 1080 × 1350 px (4:5 optional)',
-  CATEGORY_CAROUSEL: 'Desktop 1600 × 600 px (8:3 wide) · Mobile 1080 × 1350 px (4:5 optional)',
+  HERO_CAROUSEL: 'Desktop 1920 × 800 px (12:5 wide) · Mobile 1080 × 1350 px (4:5 optional)',
+  MID_CAROUSEL: 'Desktop 1920 × 800 px (12:5 wide) · Mobile 1080 × 1350 px (4:5 optional)',
+  CATEGORY_CAROUSEL: 'Desktop 1920 × 800 px (12:5 wide) · Mobile 1080 × 1350 px (4:5 optional)',
   PRODUCT_PHOTO: '1000 × 1250 px (4:5 portrait) or 1000 × 1000 px (1:1 square)',
   CATEGORY_CARD: '960 × 1200 px (4:5 portrait · same on desktop & mobile, avoid wide banners)',
   STYLE_CARD: '960 × 1200 px (4:5 portrait · same on desktop & mobile, avoid wide banners)',
@@ -119,6 +120,15 @@ function DynamicLinkField({ label, value, onChange, categories = [], collections
           </optgroup>
         </select>
       </div>
+      {frameFitter && (
+        <ImageFrameFitterModal
+          config={frameFitter}
+          onClose={() => setFrameFitter(null)}
+          onSaveFile={async (file, folder) => {
+            await handleUploadImage(file, folder || frameFitter.folder || 'banners', frameFitter.onApply, true);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -346,11 +356,20 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
           </div>
         </div>
       )}
+      {frameFitter && (
+        <ImageFrameFitterModal
+          config={frameFitter}
+          onClose={() => setFrameFitter(null)}
+          onSaveFile={async (file, folder) => {
+            await handleUploadImage(file, folder || frameFitter.folder || 'banners', frameFitter.onApply, true);
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onUpload }) {
+function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onUpload, onFrameFit }) {
   let rawSlides = [];
   let hasExplicitJsonArray = false;
   if (slidesJson) {
@@ -508,6 +527,25 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
                     }
                   />
                 </label>
+                {onFrameFit && (
+                  <FrameFitButton
+                    label="Fit"
+                    onClick={() =>
+                      onFrameFit({
+                        src: slide.url,
+                        targetWidth: 1920,
+                        targetHeight: 800,
+                        label: `${label} Slide ${idx + 1} (Desktop)`,
+                        folder: 'banners',
+                        onApply: (url) => {
+                          const next = [...slides];
+                          next[idx] = { ...slide, url };
+                          commit(next);
+                        },
+                      })
+                    }
+                  />
+                )}
               </div>
 
               <div className="flex gap-1.5 items-center">
@@ -544,6 +582,25 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
                     }
                   />
                 </label>
+                {onFrameFit && (
+                  <FrameFitButton
+                    label="Fit"
+                    onClick={() =>
+                      onFrameFit({
+                        src: slide.mobile_image || slide.url,
+                        targetWidth: 1080,
+                        targetHeight: 1350,
+                        label: `${label} Slide ${idx + 1} (Mobile)`,
+                        folder: 'banners',
+                        onApply: (url) => {
+                          const next = [...slides];
+                          next[idx] = { ...slide, mobile_image: url };
+                          commit(next);
+                        },
+                      })
+                    }
+                  />
+                )}
               </div>
             </div>
 
@@ -604,6 +661,15 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
           </div>
         )}
       </div>
+      {frameFitter && (
+        <ImageFrameFitterModal
+          config={frameFitter}
+          onClose={() => setFrameFitter(null)}
+          onSaveFile={async (file, folder) => {
+            await handleUploadImage(file, folder || frameFitter.folder || 'banners', frameFitter.onApply, true);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -671,12 +737,14 @@ function OptionalShowcaseEditor({
   items,
   defaultImg,
   recommendedSize = SUGGESTED_MEDIA.GALLERY_CARD,
+  targetDims = [960, 1200],
   showBadgeField = false,
   categories,
   collections,
   products,
   onChangeItems,
   onUpload,
+  onFrameFit,
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -799,6 +867,24 @@ function OptionalShowcaseEditor({
                         onChange={(e) => onUpload(e.target.files?.[0], 'banners', (url) => updateItem(idx, { image_url: url }))}
                       />
                     </label>
+                    {onFrameFit && (
+                      <FrameFitButton
+                        onClick={() =>
+                          onFrameFit({
+                            src: item.image_url,
+                            targetWidth: targetDims[0],
+                            targetHeight: targetDims[1],
+                            label: `${item.title || 'Card'} (${targetDims[0]}×${targetDims[1]})`,
+                            folder: 'banners',
+                            defaultBg: item.bg_color || '#FFFDF8',
+                            onApply: (url) => updateItem(idx, { image_url: url }),
+                          })
+                        }
+                      />
+                    )}
+                  </div>
+                  <div className="mt-1">
+                    <ImageFitStatus src={item.image_url} targetWidth={targetDims[0]} targetHeight={targetDims[1]} />
                   </div>
                 </div>
 
@@ -850,10 +936,20 @@ function OptionalShowcaseEditor({
                 fallbackSingle=""
                 onChange={(nextJson) => updateItem(idx, { banner_images_json: nextJson })}
                 onUpload={(file, cb) => onUpload(file, 'banners', cb)}
+                onFrameFit={onFrameFit}
               />
             </div>
           ))}
         </div>
+      )}
+      {frameFitter && (
+        <ImageFrameFitterModal
+          config={frameFitter}
+          onClose={() => setFrameFitter(null)}
+          onSaveFile={async (file, folder) => {
+            await handleUploadImage(file, folder || frameFitter.folder || 'banners', frameFitter.onApply, true);
+          }}
+        />
       )}
     </div>
   );
@@ -889,6 +985,7 @@ export default function AdminPage() {
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [csvText, setCsvText] = useState('');
   const [csvReport, setCsvReport] = useState(null);
+  const [frameFitter, setFrameFitter] = useState(null);
   const [catalogControlsOpen, setCatalogControlsOpen] = useState(false);
   const [newAgeDraft, setNewAgeDraft] = useState({ label: '', size: '' });
   const [newGenderDraft, setNewGenderDraft] = useState('');
@@ -1035,13 +1132,18 @@ export default function AdminPage() {
         resolve(file);
         return;
       }
-      const maxW = folder === 'banners' ? 1920 : 1200;
-      const maxH = folder === 'banners' ? 1080 : 1200;
+      const maxW = folder === 'banners' ? 1920 : 1250;
+      const maxH = folder === 'banners' ? 1350 : 1250;
       const img = new Image();
       const objUrl = URL.createObjectURL(file);
       img.onload = () => {
         URL.revokeObjectURL(objUrl);
         let { width, height } = img;
+        // Keep original file completely untouched (zero quality loss) if it already fits resolution & size bounds
+        if (width <= maxW && height <= maxH && file.size <= 1.8 * 1024 * 1024) {
+          resolve(file);
+          return;
+        }
         const scale = Math.min(1, maxW / width, maxH / height);
         const targetW = Math.max(1, Math.round(width * scale));
         const targetH = Math.max(1, Math.round(height * scale));
@@ -1054,9 +1156,11 @@ export default function AdminPage() {
           resolve(file);
           return;
         }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, targetW, targetH);
 
-        // Preserve PNG only if the image contains actual transparent pixels; otherwise output compact WebP
+        // Preserve PNG only if the image contains actual transparent pixels; otherwise output compact high-quality WebP
         let hasAlpha = false;
         if (file.type === 'image/png') {
           try {
@@ -1082,7 +1186,7 @@ export default function AdminPage() {
             resolve(new File([blob], `${baseName}.${outExt}`, { type: outMime }));
           },
           outMime,
-          0.88
+          0.97
         );
       };
       img.onerror = () => {
@@ -1092,17 +1196,17 @@ export default function AdminPage() {
       img.src = objUrl;
     });
 
-  const handleUploadImage = async (file, folder, onUrl) => {
+  const handleUploadImage = async (file, folder, onUrl, skipOptimize = false) => {
     if (!file) return;
     try {
-      const optimized = await optimizeImageBeforeUpload(file, folder);
+      const finalFile = skipOptimize ? file : await optimizeImageBeforeUpload(file, folder);
       const fd = new FormData();
-      fd.append('image', optimized);
+      fd.append('image', finalFile);
       fd.append('folder', folder);
       const res = await apiRequest('/admin/upload', { method: 'POST', body: fd });
       onUrl(res.url);
-      const kb = Math.round(optimized.size / 1024);
-      showToast(`Optimized & uploaded (${kb} KB)`);
+      const kb = Math.round(finalFile.size / 1024);
+      showToast(`${skipOptimize ? 'Framed & saved' : 'Uploaded'} (${kb} KB)`);
     } catch (err) {
       setError(err.message);
     }
@@ -1292,7 +1396,7 @@ export default function AdminPage() {
         title: `Hero Slide ${prev.length + 1}`,
         enabled: true,
         mode: 'full_banner',
-        fit_mode: 'cover',
+        fit_mode: 'contain',
         image: '/assets/theme/mega-sale-banner.png',
         desktop_image: '/assets/theme/mega-sale-banner.png',
         mobile_image: '',
@@ -1334,7 +1438,7 @@ export default function AdminPage() {
         id: 'mid-' + Date.now(),
         title: `Mid Promo Slide ${prev.length + 1}`,
         enabled: true,
-        fit_mode: 'cover',
+        fit_mode: 'contain',
         image: '/assets/theme/mega-sale-banner.png',
         desktop_image: '/assets/theme/mega-sale-banner.png',
         mobile_image: '',
@@ -2544,6 +2648,24 @@ export default function AdminPage() {
                             }
                           />
                         </label>
+                        <FrameFitButton
+                          label="Fit"
+                          onClick={() =>
+                            setFrameFitter({
+                              src: img.image_url,
+                              targetWidth: 1000,
+                              targetHeight: 1250,
+                              label: `Product Photo #${idx + 1} (${editingProduct.name || 'Product'})`,
+                              folder: 'products',
+                              defaultBg: '#FFFFFF',
+                              onApply: (url) => {
+                                const next = [...editingProduct.images];
+                                next[idx] = { ...img, image_url: url };
+                                setEditingProduct({ ...editingProduct, images: next });
+                              },
+                            })
+                          }
+                        />
                         {editingProduct.images.length > 1 && (
                           <button
                             type="button"
@@ -2870,6 +2992,22 @@ export default function AdminPage() {
                         }
                       />
                     </label>
+                    <FrameFitButton
+                      onClick={() =>
+                        setFrameFitter({
+                          src: editingCategory.image_url,
+                          targetWidth: 960,
+                          targetHeight: 1200,
+                          label: `Category Card: ${editingCategory.name || 'Category'}`,
+                          folder: 'categories',
+                          defaultBg: editingCategory.bg_color || '#FFFDF8',
+                          onApply: (url) => setEditingCategory((prev) => ({ ...prev, image_url: url })),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="mt-1">
+                    <ImageFitStatus src={editingCategory.image_url} targetWidth={960} targetHeight={1200} />
                   </div>
                 </div>
                 <BannerCarouselEditor
@@ -2884,6 +3022,7 @@ export default function AdminPage() {
                     }));
                   }}
                   onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
+                  onFrameFit={(opts) => setFrameFitter(opts)}
                 />
                 <DynamicLinkField
                   label="Category Click Link"
@@ -3085,6 +3224,22 @@ export default function AdminPage() {
                         }
                       />
                     </label>
+                    <FrameFitButton
+                      onClick={() =>
+                        setFrameFitter({
+                          src: editingCollection.image_url,
+                          targetWidth: 960,
+                          targetHeight: 1200,
+                          label: `Style Card: ${editingCollection.name || 'Collection'}`,
+                          folder: 'collections',
+                          defaultBg: editingCollection.bg_color || '#FFFDF8',
+                          onApply: (url) => setEditingCollection((prev) => ({ ...prev, image_url: url })),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="mt-1">
+                    <ImageFitStatus src={editingCollection.image_url} targetWidth={960} targetHeight={1200} />
                   </div>
                 </div>
                 <BannerCarouselEditor
@@ -3099,6 +3254,7 @@ export default function AdminPage() {
                     }));
                   }}
                   onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
+                  onFrameFit={(opts) => setFrameFitter(opts)}
                 />
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
@@ -3384,7 +3540,7 @@ export default function AdminPage() {
                     <div className="sm:col-span-2 grid sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs font-bold mb-1">
-                          Desktop Banner Artwork (1920×760 · 8:3 wide)
+                          Desktop Banner Artwork (1920×800 · 12:5 wide)
                         </label>
                         <div className="flex flex-wrap gap-2">
                           <input
@@ -3405,6 +3561,23 @@ export default function AdminPage() {
                               }
                             />
                           </label>
+                          <FrameFitButton
+                            label="Drag & Fit"
+                            onClick={() =>
+                              setFrameFitter({
+                                src: banner.desktop_image || banner.image,
+                                targetWidth: 1920,
+                                targetHeight: 800,
+                                label: `Hero Slide ${idx + 1} (Desktop)`,
+                                folder: 'banners',
+                                defaultBg: banner.bg_color || '#FDF7EB',
+                                onApply: (url) => updateBanner(idx, { desktop_image: url, image: url }),
+                              })
+                            }
+                          />
+                        </div>
+                        <div className="mt-1">
+                          <ImageFitStatus src={banner.desktop_image || banner.image} targetWidth={1920} targetHeight={800} />
                         </div>
                       </div>
                       <div>
@@ -3431,7 +3604,26 @@ export default function AdminPage() {
                               }
                             />
                           </label>
+                          <FrameFitButton
+                            label="Drag & Fit"
+                            onClick={() =>
+                              setFrameFitter({
+                                src: banner.mobile_image || banner.desktop_image || banner.image,
+                                targetWidth: 1080,
+                                targetHeight: 1350,
+                                label: `Hero Slide ${idx + 1} (Mobile)`,
+                                folder: 'banners',
+                                defaultBg: banner.bg_color || '#FDF7EB',
+                                onApply: (url) => updateBanner(idx, { mobile_image: url }),
+                              })
+                            }
+                          />
                         </div>
+                        {banner.mobile_image && (
+                          <div className="mt-1">
+                            <ImageFitStatus src={banner.mobile_image} targetWidth={1080} targetHeight={1350} />
+                          </div>
+                        )}
                       </div>
                       <div>
                         <label className="block text-xs font-bold mb-1">SEO Alt Text</label>
@@ -3785,7 +3977,7 @@ export default function AdminPage() {
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start">
                     <div className="sm:col-span-2 grid sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-bold mb-1">Desktop Artwork (1920×760 · 8:3 wide)</label>
+                        <label className="block text-xs font-bold mb-1">Desktop Artwork (1920×800 · 12:5 wide)</label>
                         <div className="flex flex-wrap gap-2 items-center">
                           {(mb.desktop_image || mb.image) && (
                             <img
@@ -3799,6 +3991,22 @@ export default function AdminPage() {
                             onChange={(e) => updateMidBanner(idx, { desktop_image: e.target.value, image: e.target.value })}
                             className="flex-1 min-w-[120px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
                           />
+                          <FrameFitButton
+                            label="Fit"
+                            onClick={() =>
+                              setFrameFitter({
+                                src: mb.desktop_image || mb.image,
+                                targetWidth: 1920,
+                                targetHeight: 800,
+                                label: `Mid Slide ${idx + 1} (Desktop)`,
+                                folder: 'banners',
+                                onApply: (url) => updateMidBanner(idx, { desktop_image: url, image: url }),
+                              })
+                            }
+                          />
+                        </div>
+                        <div className="mt-1">
+                          <ImageFitStatus src={mb.desktop_image || mb.image} targetWidth={1920} targetHeight={800} />
                         </div>
                       </div>
                       <div>
@@ -3823,7 +4031,25 @@ export default function AdminPage() {
                               }
                             />
                           </label>
+                          <FrameFitButton
+                            label="Fit"
+                            onClick={() =>
+                              setFrameFitter({
+                                src: mb.mobile_image || mb.desktop_image || mb.image,
+                                targetWidth: 1080,
+                                targetHeight: 1350,
+                                label: `Mid Slide ${idx + 1} (Mobile)`,
+                                folder: 'banners',
+                                onApply: (url) => updateMidBanner(idx, { mobile_image: url }),
+                              })
+                            }
+                          />
                         </div>
+                        {mb.mobile_image && (
+                          <div className="mt-1">
+                            <ImageFitStatus src={mb.mobile_image} targetWidth={1080} targetHeight={1350} />
+                          </div>
+                        )}
                       </div>
                       <div>
                         <label className="block text-xs font-bold mb-1">SEO Alt Text</label>
@@ -3995,6 +4221,7 @@ export default function AdminPage() {
                       )
                     }
                     onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
+                    onFrameFit={(opts) => setFrameFitter(opts)}
                   />
                 </div>
               ))}
@@ -4077,6 +4304,22 @@ export default function AdminPage() {
                       }
                     />
                   </label>
+                  <FrameFitButton
+                    label="Fit"
+                    onClick={() =>
+                      setFrameFitter({
+                        src: settingsForm.promo_banner_image,
+                        targetWidth: 800,
+                        targetHeight: 880,
+                        label: 'Promo Card (Style. Comfort. Play.)',
+                        folder: 'banners',
+                        onApply: (url) => setSettingsForm((prev) => ({ ...prev, promo_banner_image: url })),
+                      })
+                    }
+                  />
+                </div>
+                <div className="mt-1">
+                  <ImageFitStatus src={settingsForm.promo_banner_image} targetWidth={800} targetHeight={880} />
                 </div>
               </div>
 
@@ -4104,6 +4347,22 @@ export default function AdminPage() {
                       }
                     />
                   </label>
+                  <FrameFitButton
+                    label="Fit"
+                    onClick={() =>
+                      setFrameFitter({
+                        src: settingsForm.about_preview_image,
+                        targetWidth: 1000,
+                        targetHeight: 650,
+                        label: 'About MOWS Preview Photo',
+                        folder: 'banners',
+                        onApply: (url) => setSettingsForm((prev) => ({ ...prev, about_preview_image: url })),
+                      })
+                    }
+                  />
+                </div>
+                <div className="mt-1">
+                  <ImageFitStatus src={settingsForm.about_preview_image} targetWidth={1000} targetHeight={650} />
                 </div>
               </div>
 
@@ -4413,6 +4672,7 @@ export default function AdminPage() {
                     setSettingsForm({ ...settingsForm, recent_banners_json: nextJson });
                   }}
                   onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
+                  onFrameFit={(opts) => setFrameFitter(opts)}
                 />
               </div>
 
@@ -4480,6 +4740,20 @@ export default function AdminPage() {
                                     }
                                   />
                                 </label>
+                                <FrameFitButton
+                                  label="Fit"
+                                  onClick={() =>
+                                    setFrameFitter({
+                                      src: sc.img,
+                                      targetWidth: 1000,
+                                      targetHeight: 750,
+                                      label: `Subcategory: ${sc.title}`,
+                                      folder: 'subcategories',
+                                      defaultBg: sc.bg || '#FFFDF8',
+                                      onApply: (url) => updateSubCard(catKey, cIdx, { img: url }),
+                                    })
+                                  }
+                                />
                               </div>
                             ))}
                           </div>
@@ -4495,6 +4769,7 @@ export default function AdminPage() {
                 items={parseJsonList(settingsForm.shop_the_look_json, DEFAULT_SHOP_THE_LOOK)}
                 defaultImg="/assets/collections/mini-rebels.jpg"
                 recommendedSize={SUGGESTED_MEDIA.LOOK_CARD}
+                targetDims={[1200, 750]}
                 showBadgeField
                 categories={categories}
                 collections={collections}
@@ -4503,6 +4778,7 @@ export default function AdminPage() {
                   setSettingsForm({ ...settingsForm, shop_the_look_json: JSON.stringify(nextItems) })
                 }
                 onUpload={handleUploadImage}
+                onFrameFit={(opts) => setFrameFitter(opts)}
               />
 
               <OptionalShowcaseEditor
@@ -4510,6 +4786,7 @@ export default function AdminPage() {
                 items={parseJsonList(settingsForm.customer_gallery_json, DEFAULT_CUSTOMER_GALLERY)}
                 defaultImg="/assets/categories/tshirts.jpg"
                 recommendedSize={SUGGESTED_MEDIA.GALLERY_CARD}
+                targetDims={[960, 1200]}
                 showBadgeField={false}
                 categories={categories}
                 collections={collections}
@@ -4518,6 +4795,7 @@ export default function AdminPage() {
                   setSettingsForm({ ...settingsForm, customer_gallery_json: JSON.stringify(nextItems) })
                 }
                 onUpload={handleUploadImage}
+                onFrameFit={(opts) => setFrameFitter(opts)}
               />
             </div>
           </div>
@@ -5033,6 +5311,15 @@ export default function AdminPage() {
           </div>,
           document.body
         )}
+      {frameFitter && (
+        <ImageFrameFitterModal
+          config={frameFitter}
+          onClose={() => setFrameFitter(null)}
+          onSaveFile={async (file, folder) => {
+            await handleUploadImage(file, folder || frameFitter.folder || 'banners', frameFitter.onApply, true);
+          }}
+        />
+      )}
     </div>
   );
 }
