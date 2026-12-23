@@ -134,7 +134,13 @@ export default function Footer() {
           {/* Left Logo + Vertical Gold Divider */}
           <div className="lg:col-span-3 lg:border-r lg:border-[#FEB50D]/25 lg:pr-6 flex flex-col items-center sm:items-start gap-3">
             <Link to="/" className="inline-block transition-transform hover:scale-105">
-              <MowsLogo variant="light" logoUrl={settings.logo_url} animated className="h-18 sm:h-20" />
+              <MowsLogo
+                variant="light"
+                logoUrl={settings.logo_url}
+                logoLightUrl={settings.logo_light_url}
+                animated={settings.logo_animated !== '0'}
+                className="h-18 sm:h-20"
+              />
             </Link>
             <p className="text-xs text-white/75 leading-relaxed text-center sm:text-left max-w-[230px]">
               Modern Korean-inspired kidswear with playful Indian styling for boys aged 4–16.

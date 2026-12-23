@@ -420,7 +420,7 @@ export default function HomePage() {
                   <MowsLogo
                     variant="dark"
                     logoUrl={settings.logo_url}
-                    animated
+                    animated={settings.logo_animated !== '0'}
                     className="h-20 sm:h-24 xl:h-28"
                   />
                 </div>

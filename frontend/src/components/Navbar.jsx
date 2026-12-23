@@ -87,7 +87,12 @@ export default function Navbar() {
 
           {/* Left: MOWS Logo */}
           <Link to="/" className="shrink-0 py-1 transition-transform duration-200 hover:scale-105" onClick={() => setMobileOpen(false)}>
-            <MowsLogo variant="dark" logoUrl={settings.logo_url} animated className="h-11 sm:h-16 md:h-18" />
+            <MowsLogo
+              variant="dark"
+              logoUrl={settings.logo_url}
+              animated={settings.logo_animated !== '0'}
+              className="h-11 sm:h-16 md:h-18"
+            />
           </Link>
 
           {/* Center: Desktop Nav */}

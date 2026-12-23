@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MowsBrushStroke, MowsThreeSparks, MowsYellowCrown } from './MowsMotionElements';
 
 /**
  * Renders the brand-owner's supplied MOWS logo if placed at /assets/mows-logo.png (or configured in Admin),
- * and falls back cleanly to a faithful vector lockup preserving the original M-O-W-S + golden crown + "Kids Clothing" design.
+ * and falls back cleanly to a faithful vector lockup preserving the original M-O-W-S + golden crown + "Mows Kids Clothing" design.
  * When `animated` is true, adds lively motion accents to the yellow crown, 3 yellow spark rays above M, and brush stroke underline.
  */
 export default function MowsLogo({
   variant = 'dark',
   logoUrl = '/assets/mows-logo.png',
+  logoLightUrl = '',
   className = 'h-11',
   animated = false,
 }) {
@@ -18,15 +19,20 @@ export default function MowsLogo({
   const subText = variant === 'light' ? '#FFF9EB' : '#09226C';
 
   const resolvedUrl =
-    variant === 'light' && (!logoUrl || logoUrl === '/assets/mows-logo.png')
-      ? '/assets/mows-logo-light.png'
-      : logoUrl;
+    variant === 'light'
+      ? logoLightUrl ||
+        (!logoUrl || logoUrl === '/assets/mows-logo.png' ? '/assets/mows-logo-light.png' : logoUrl)
+      : logoUrl || '/assets/mows-logo.png';
 
-  if (resolvedUrl && !imgFailed && !resolvedUrl.endsWith('.svg')) {
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedUrl]);
+
+  if (resolvedUrl && !imgFailed) {
     const imgEl = (
       <img
         src={resolvedUrl}
-        alt="MOWS Kids Clothing"
+        alt="Mows Kids Clothing"
         className={`${className} w-auto object-contain relative z-10`}
         onError={() => setImgFailed(true)}
       />

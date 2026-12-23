@@ -4426,6 +4426,159 @@ export default function AdminPage() {
           </div>
 
           <div className="space-y-4">
+            {/* Brand Logo & Style Uploader */}
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#09226C]/10 pb-2">
+                <div>
+                  <h2 className="font-display text-2xl text-[#09226C]">Brand Logo &amp; Style</h2>
+                  <p className="text-xs text-[#09226C]/70">
+                    Upload your own custom logo artwork anytime (transparent PNG, SVG, or WebP · recommended{' '}
+                    <strong>640 × 350 px</strong>) and toggle motion accents. Remember to click Save Store Settings & Banners below.
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FFF9EB] border border-[#09226C]/15 text-xs font-bold text-[#09226C] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.logo_animated !== '0'}
+                    onChange={(e) => {
+                      setSettingsDirty(true);
+                      setSettingsForm({
+                        ...settingsForm,
+                        logo_animated: e.target.checked ? '1' : '0',
+                      });
+                    }}
+                    className="accent-[#09226C]"
+                  />
+                  Animated Crown &amp; Spark Accents
+                </label>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div className="rounded-2xl border border-[#09226C]/15 bg-[#FFFDF8] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-[#09226C]">
+                      Primary Logo (Header &amp; Hero Light Surfaces)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettingsDirty(true);
+                        setSettingsForm({ ...settingsForm, logo_url: '/assets/mows-logo.png' });
+                        showToast('Reset primary logo to default — click Save Store Settings & Banners.');
+                      }}
+                      className="text-[11px] font-bold text-[#09226C]/70 underline cursor-pointer"
+                    >
+                      Reset Default
+                    </button>
+                  </div>
+                  <div className="h-24 rounded-xl bg-[#FFF9EB] border border-[#09226C]/10 flex items-center justify-center p-2">
+                    <img
+                      src={settingsForm.logo_url || '/assets/mows-logo.png'}
+                      alt="Primary logo preview"
+                      className="max-h-20 w-auto object-contain"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="px-3.5 py-1.5 rounded-full bg-[#09226C] text-white text-xs font-bold cursor-pointer hover:bg-[#FEB50D] hover:text-[#09226C] transition">
+                      Upload Logo File
+                      <input
+                        type="file"
+                        accept="image/*,.svg"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!f) return;
+                          handleUploadImage(
+                            f,
+                            'brand',
+                            (url) => {
+                              setSettingsDirty(true);
+                              setSettingsForm((prev) => ({ ...prev, logo_url: url }));
+                            },
+                            true
+                          );
+                        }}
+                      />
+                    </label>
+                    <input
+                      value={settingsForm.logo_url || ''}
+                      onChange={(e) => {
+                        setSettingsDirty(true);
+                        setSettingsForm({ ...settingsForm, logo_url: e.target.value });
+                      }}
+                      placeholder="/assets/mows-logo.png or https://..."
+                      className="flex-1 min-w-36 rounded-xl border border-[#09226C]/20 px-3 py-1.5 text-xs bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-[#09226C]/15 bg-[#FFFDF8] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-[#09226C]">
+                      Footer Logo (Dark Navy Background — Optional)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettingsDirty(true);
+                        setSettingsForm({ ...settingsForm, logo_light_url: '' });
+                        showToast('Reset footer logo to default — click Save Store Settings & Banners.');
+                      }}
+                      className="text-[11px] font-bold text-[#09226C]/70 underline cursor-pointer"
+                    >
+                      Reset Default
+                    </button>
+                  </div>
+                  <div className="h-24 rounded-xl bg-[#09226C] border border-[#09226C]/15 flex items-center justify-center p-2">
+                    <img
+                      src={
+                        settingsForm.logo_light_url ||
+                        (!settingsForm.logo_url || settingsForm.logo_url === '/assets/mows-logo.png'
+                          ? '/assets/mows-logo-light.png'
+                          : settingsForm.logo_url)
+                      }
+                      alt="Footer light logo preview"
+                      className="max-h-20 w-auto object-contain"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="px-3.5 py-1.5 rounded-full bg-[#09226C] text-white text-xs font-bold cursor-pointer hover:bg-[#FEB50D] hover:text-[#09226C] transition">
+                      Upload Footer Logo
+                      <input
+                        type="file"
+                        accept="image/*,.svg"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!f) return;
+                          handleUploadImage(
+                            f,
+                            'brand',
+                            (url) => {
+                              setSettingsDirty(true);
+                              setSettingsForm((prev) => ({ ...prev, logo_light_url: url }));
+                            },
+                            true
+                          );
+                        }}
+                      />
+                    </label>
+                    <input
+                      value={settingsForm.logo_light_url || ''}
+                      onChange={(e) => {
+                        setSettingsDirty(true);
+                        setSettingsForm({ ...settingsForm, logo_light_url: e.target.value });
+                      }}
+                      placeholder="Leave blank to match primary/default"
+                      className="flex-1 min-w-36 rounded-xl border border-[#09226C]/20 px-3 py-1.5 text-xs bg-white"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <h2 className="font-display text-2xl text-[#09226C] border-b border-[#09226C]/10 pb-2">
               Announcement Bar, Shipping &amp; Business Details
             </h2>
@@ -4439,7 +4592,6 @@ export default function AdminPage() {
                 ['cod_fee_message', 'COD Extra Fee Notice Message (leave empty for default; hidden if COD fee is empty/0)'],
                 ['upi_discount', 'Extra Prepaid / UPI Instant Discount (₹)'],
                 ['show_best_sellers_label', 'Menu Label (0 = Featured Styles, 1 = Best Sellers)'],
-                ['logo_url', 'Master Logo Path / URL'],
                 ['support_email', 'Customer Support Email'],
                 ['support_phone', 'Customer Support Phone'],
                 ['whatsapp_number', 'WhatsApp Number for Enquiries (with country code, e.g. 919632526052)'],
