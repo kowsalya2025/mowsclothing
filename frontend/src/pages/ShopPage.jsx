@@ -5,6 +5,7 @@ import { apiRequest, formatINR } from '../lib/api';
 import {
   DEFAULT_CUSTOMER_GALLERY,
   DEFAULT_SHOP_THE_LOOK,
+  DEFAULT_SUBCATEGORY_SHOWCASE,
   extractActiveBannerItems,
   extractActiveBannerUrls,
   FALLBACK_PRODUCTS,
@@ -23,65 +24,6 @@ const PRICE_RANGES = [
   { label: '₹800 – ₹1,200', min: '800', max: '1200' },
   { label: 'Above ₹1,200', min: '1201', max: '' },
 ];
-
-const CATEGORY_SHOWCASE = {
-  tshirts: {
-    heading: 'Our T-Shirt Collection',
-    highlights: ['Premium Cotton', 'Super Soft', 'Trendy Designs', 'Made for Kids'],
-    subcategories: [
-      { title: 'Graphic Tees', subtitle: 'Express Yourself', sub: 'Graphic', img: '/assets/subcategories/tshirts_graphic_tees.jpg', bg: '#EAF2FA' },
-      { title: 'Classic Tees', subtitle: 'Timeless Style', sub: 'Casual', img: '/assets/subcategories/tshirts_classic_tees.jpg', bg: '#FFF4D6' },
-      { title: 'Printed Tees', subtitle: 'Brighten Their Day', sub: 'Printed', img: '/assets/subcategories/tshirts_colour_fun.jpg', bg: '#FFF4D6' },
-      { title: 'Oversized Tees', subtitle: 'Relaxed Fit', sub: 'Oversized', img: '/assets/subcategories/tshirts_oversized_tees.jpg', bg: '#EAF2FA' },
-    ],
-    bottomBanner: '/assets/banners/tshirts_extra1_everyday_cool.jpg',
-    bottomTitle: 'Little Explorers. Big Dreams.',
-    bottomSubtitle: 'Shop the best T-Shirts crafted for comfort & street flair.',
-    bottomBtn: 'Shop All T-Shirts',
-  },
-  bottoms: {
-    heading: 'Our Bottoms Collection',
-    highlights: ['Soft Fabric', 'Perfect Fit', 'Everyday Comfort', 'Active Ready'],
-    subcategories: [
-      { title: 'Cargo Pants', subtitle: 'Adventure Ready', sub: 'Cargo', img: '/assets/subcategories/bottoms_cargo_pants.jpg', bg: '#FFF4D6' },
-      { title: 'Joggers', subtitle: 'Play Anytime', sub: 'Joggers', img: '/assets/subcategories/bottoms_joggers.jpg', bg: '#EAF2FA' },
-      { title: 'Shorts', subtitle: 'Summer Vibes', sub: 'Shorts', img: '/assets/subcategories/bottoms_shorts.jpg', bg: '#EAF2FA' },
-      { title: 'Relaxed Pants', subtitle: 'All Day Comfort', sub: 'Relaxed', img: '/assets/subcategories/bottoms_relaxed_pants.jpg', bg: '#FFF4D6' },
-    ],
-    bottomBanner: '/assets/banners/bottoms_extra1_built_to_play.jpg',
-    bottomTitle: 'Play More. Grow More.',
-    bottomSubtitle: 'Easy-move joggers, cargos & shorts built for every adventure.',
-    bottomBtn: 'Shop All Bottoms',
-  },
-  coords: {
-    heading: 'Our Co-ord Sets Collection',
-    highlights: ['Trendy Sets', 'Soft & Breathable', 'Perfect Match', 'Made for Kids'],
-    subcategories: [
-      { title: 'Striped Sets', subtitle: 'Classic & Cool', sub: 'Striped', img: '/assets/subcategories/coords_striped_sets.jpg', bg: '#EAF2FA' },
-      { title: 'Colour-Block Sets', subtitle: 'Stand Out', sub: 'Colorblock', img: '/assets/subcategories/coords_colour_block_sets.jpg', bg: '#FFF4D6' },
-      { title: 'Printed Sets', subtitle: 'Fun & Playful', sub: 'Printed', img: '/assets/subcategories/coords_printed_sets.jpg', bg: '#FFF4D6' },
-      { title: 'Casual Sets', subtitle: 'Minimal & Stylish', sub: 'Set', img: '/assets/subcategories/coords_solid_sets.jpg', bg: '#EAF2FA' },
-    ],
-    bottomBanner: '/assets/banners/coords_extra1_match_made_to_play.jpg',
-    bottomTitle: 'Stylish Together. Always.',
-    bottomSubtitle: 'Co-ordinated Korean-inspired sets ready to wear in seconds.',
-    bottomBtn: 'Shop All Co-ord Sets',
-  },
-  hoodies: {
-    heading: 'Our Hoodies & Sweatshirts',
-    highlights: ['Premium Fleece', 'Ultra Soft', 'Keep Warm', 'Trendy Look'],
-    subcategories: [
-      { title: 'Pullover Hoodies', subtitle: 'Stay Cozy', sub: 'Hoodie', img: '/assets/subcategories/hoodies_hoodies.jpg', bg: '#EAF2FA' },
-      { title: 'Zip Hoodies', subtitle: 'Easy Layer', sub: 'Zip', img: '/assets/subcategories/hoodies_zip_hoodies.jpg', bg: '#FFF4D6' },
-      { title: 'Graphic Sweatshirts', subtitle: 'All Day Style', sub: 'Sweatshirt', img: '/assets/subcategories/hoodies_sweatshirts.jpg', bg: '#FFF4D6' },
-      { title: 'Winter Picks', subtitle: 'Be Ready', sub: 'Warm', img: '/assets/subcategories/hoodies_winter_picks.jpg', bg: '#EAF2FA' },
-    ],
-    bottomBanner: '/assets/banners/hoodies_extra1_cozy_days.jpg',
-    bottomTitle: 'Stay Warm. Stay Stylish.',
-    bottomSubtitle: 'Snug fleece layers with signature MOWS details.',
-    bottomBtn: 'Shop All Hoodies',
-  },
-};
 
 function getCategoryShowcaseKey(category = '') {
   const s = category.toLowerCase();
@@ -153,7 +95,7 @@ export default function ShopPage({ mode = 'all' }) {
       return null;
     }
   }, [settings.subcategory_showcase_json]);
-  const baseShowcase = showcaseKey ? CATEGORY_SHOWCASE[showcaseKey] : null;
+  const baseShowcase = showcaseKey ? DEFAULT_SUBCATEGORY_SHOWCASE[showcaseKey] : null;
   const showcase = baseShowcase
     ? {
         ...baseShowcase,
@@ -253,6 +195,8 @@ export default function ShopPage({ mode = 'all' }) {
     selectedOfferIds,
     isOnSaleOnly,
     selectedSize,
+    selectedAgeGroup,
+    inStockOnly,
     selectedColor,
     selectedFit,
     selectedSleeve,
@@ -269,7 +213,11 @@ export default function ShopPage({ mode = 'all' }) {
     const next = new URLSearchParams(searchParams);
     if (value) next.set(key, value);
     else next.delete(key);
-    next.delete('page');
+    if (key !== 'page') {
+      next.delete('page');
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
     setSearchParams(next);
   };
 

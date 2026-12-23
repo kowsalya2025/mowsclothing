@@ -14,8 +14,36 @@ const AGE_GROUP_SIZES = {
   '13-16y': ['12-13Y', '14-15Y', '15-16Y', '13-16Y'],
 };
 
-function addDeduped(map, value) {
-  const clean = cleanString(value || '', 120);
+function normalizeCategoryLabel(val = '') {
+  const clean = cleanString(val, 100).replace(/\s+/g, ' ');
+  if (!clean) return '';
+  const l = clean.toLowerCase();
+  if (l === 'co-ordinated sets' || l === 'coordinated sets' || l === 'co-ord sets' || l === 'co-ords & sets') {
+    return 'Co-ords & Sets';
+  }
+  if (l === 'hoodies' || l === 'hoodie' || l === 'hoodies & sweatshirts') {
+    return 'Hoodies & Sweatshirts';
+  }
+  if (l === 'cargo pant' || l === 'cargo pants') return 'Cargo Pants';
+  if (l === 'oversized t-shirt' || l === 'oversized t-shirts') return 'Oversized T-Shirts';
+  if (l === 'graphic t-shirt' || l === 'graphic t-shirts') return 'Graphic T-Shirts';
+  if (l === 'printed t-shirt' || l === 'printed t-shirts') return 'Printed T-Shirts';
+  return clean;
+}
+
+function normalizeSizeLabel(val = '') {
+  return cleanString(val, 30).replace(/\s+/g, '').toUpperCase();
+}
+
+function splitColorTokens(raw = '') {
+  return String(raw || '')
+    .split(/[,/&|+]+/)
+    .map((part) => cleanString(part, 50).replace(/\s+/g, ' '))
+    .filter(Boolean);
+}
+
+function addDeduped(map, value, normalizer = (v) => cleanString(v, 120)) {
+  const clean = normalizer(value || '');
   if (!clean) return;
   const key = clean.toLowerCase();
   if (!map.has(key)) map.set(key, clean);
@@ -33,7 +61,7 @@ router.get('/products', async (req, res) => {
     const colMap = new Map(collectionsRaw.map((c) => [Number(c.id), c]));
     const hydratedAll = allActive.map((p) => hydrateProduct(p, colMap));
 
-    // Collect global catalog facets (case-insensitively deduplicated)
+    // Collect global catalog facets (normalized & deduplicated against free-text variations)
     const catMap = new Map();
     const sizeMap = new Map();
     const colorMap = new Map();
@@ -42,17 +70,19 @@ router.get('/products', async (req, res) => {
     const neckMap = new Map();
 
     for (const p of hydratedAll) {
-      addDeduped(catMap, p.category);
-      addDeduped(fitMap, p.fit_type);
-      addDeduped(sleeveMap, p.sleeve_type);
-      addDeduped(neckMap, p.neck_style);
+      addDeduped(catMap, p.category, normalizeCategoryLabel);
+      addDeduped(fitMap, p.fit_type, (v) => cleanString(v, 80).replace(/\s+/g, ' '));
+      addDeduped(sleeveMap, p.sleeve_type, (v) => cleanString(v, 80).replace(/\s+/g, ' '));
+      addDeduped(neckMap, p.neck_style, (v) => cleanString(v, 80).replace(/\s+/g, ' '));
       for (const sz of p.sizes || []) {
-        const cleanSz = cleanString(sz, 30).toUpperCase();
-        if (cleanSz && !sizeMap.has(cleanSz.toLowerCase())) sizeMap.set(cleanSz.toLowerCase(), sz.trim());
+        const cleanSz = normalizeSizeLabel(sz);
+        if (cleanSz && !sizeMap.has(cleanSz.toLowerCase())) sizeMap.set(cleanSz.toLowerCase(), cleanSz);
       }
       for (const c of p.colors || []) {
-        const cKey = String(c.name || '').trim().toLowerCase();
-        if (cKey && !colorMap.has(cKey)) colorMap.set(cKey, { name: c.name.trim(), hex: c.hex });
+        for (const token of splitColorTokens(c.name)) {
+          const cKey = token.toLowerCase();
+          if (cKey && !colorMap.has(cKey)) colorMap.set(cKey, { name: token, hex: c.hex });
+        }
       }
     }
 
@@ -65,9 +95,9 @@ router.get('/products', async (req, res) => {
 
     const cat = cleanString(req.query.category || '', 100);
     if (cat) {
-      const catL = cat.toLowerCase();
+      const catL = normalizeCategoryLabel(cat).toLowerCase();
       items = items.filter((p) => {
-        const pc = (p.category || '').toLowerCase();
+        const pc = normalizeCategoryLabel(p.category || '').toLowerCase();
         if (catL === 't-shirts' || catL === 'tshirts') return pc.includes('t-shirt') || pc === catL;
         if (catL === 'bottoms') return ['cargo pants', 'joggers', 'shorts', 'relaxed pants'].includes(pc) || pc === catL;
         if (catL.includes('hoodie') || catL.includes('sweatshirt')) return pc.includes('hoodie') || pc.includes('sweatshirt') || pc === catL;
@@ -165,12 +195,21 @@ router.get('/products', async (req, res) => {
       });
     }
     if (req.query.size) {
-      const sz = cleanString(req.query.size, 30).toLowerCase();
-      items = items.filter((p) => (p.variants || []).some((v) => String(v.size || '').toLowerCase() === sz && Number(v.stock_qty) > 0));
+      const sz = normalizeSizeLabel(req.query.size).toLowerCase();
+      items = items.filter((p) =>
+        (p.variants || []).some((v) => normalizeSizeLabel(v.size || '').toLowerCase() === sz && Number(v.stock_qty) > 0)
+      );
     }
     if (req.query.color) {
       const clr = cleanString(req.query.color, 60).toLowerCase();
-      items = items.filter((p) => (p.variants || []).some((v) => String(v.color_name || '').toLowerCase() === clr && Number(v.stock_qty) > 0));
+      items = items.filter((p) =>
+        (p.variants || []).some(
+          (v) =>
+            Number(v.stock_qty) > 0 &&
+            (String(v.color_name || '').toLowerCase() === clr ||
+              splitColorTokens(v.color_name || '').some((tok) => tok.toLowerCase() === clr))
+        )
+      );
     }
 
     const sortKey = req.query.sort || 'newest';

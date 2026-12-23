@@ -25,6 +25,12 @@ import {
 
 const DOODLE_ICONS = ['crown', 'sun', 'star', 'crown', 'mountain'];
 
+function getMobileBannerImageClass(fitMode, mobileSrc, desktopSrc) {
+  if (fitMode === 'contain') return 'h-auto object-contain';
+  if (mobileSrc && mobileSrc !== desktopSrc) return 'aspect-[4/5] object-cover';
+  return 'aspect-[4/3] object-cover';
+}
+
 function SmartLink({ to = '/shop', children, className = '', style = {} }) {
   const target = to || '/shop';
   if (/^https?:\/\//i.test(target)) {
@@ -255,7 +261,11 @@ export default function HomePage() {
                     src={heroImage}
                     alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
                     style={{ objectPosition: heroFocal }}
-                    className={`hidden sm:block w-full aspect-[8/3] object-cover mx-auto transition-transform duration-700 ease-out ${
+                    className={`hidden sm:block w-full ${
+                      activeSlide.fit_mode === 'contain'
+                        ? 'h-auto sm:max-h-[520px] object-contain'
+                        : 'aspect-[8/3] object-cover'
+                    } mx-auto transition-transform duration-700 ease-out ${
                       heroHovered ? 'scale-[1.02]' : 'scale-100'
                     }`}
                     onError={(e) => {
@@ -266,7 +276,11 @@ export default function HomePage() {
                     src={heroMobileImage || heroImage}
                     alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
                     style={{ objectPosition: heroFocal }}
-                    className={`sm:hidden w-full ${heroMobileImage ? 'aspect-[4/5]' : 'aspect-[4/3]'} object-cover mx-auto block`}
+                    className={`sm:hidden w-full mx-auto block ${getMobileBannerImageClass(
+                      activeSlide.fit_mode,
+                      heroMobileImage,
+                      heroImage
+                    )}`}
                     onError={(e) => {
                       e.currentTarget.src = '/assets/hero-mows-banner.jpg';
                     }}
@@ -278,7 +292,11 @@ export default function HomePage() {
                     src={heroImage}
                     alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
                     style={{ objectPosition: heroFocal }}
-                    className={`hidden sm:block relative z-10 w-full aspect-[8/3] object-cover mx-auto transition-transform duration-700 ease-out ${
+                    className={`hidden sm:block relative z-10 w-full ${
+                      activeSlide.fit_mode === 'contain'
+                        ? 'h-auto sm:max-h-[520px] object-contain'
+                        : 'aspect-[8/3] object-cover'
+                    } mx-auto transition-transform duration-700 ease-out ${
                       heroHovered ? 'scale-[1.02]' : 'scale-100'
                     }`}
                     onError={(e) => {
@@ -289,7 +307,11 @@ export default function HomePage() {
                     src={heroMobileImage || heroImage}
                     alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
                     style={{ objectPosition: heroFocal }}
-                    className={`sm:hidden relative z-10 w-full ${heroMobileImage ? 'aspect-[4/5]' : 'aspect-[4/3]'} object-cover mx-auto block`}
+                    className={`sm:hidden relative z-10 w-full mx-auto block ${getMobileBannerImageClass(
+                      activeSlide.fit_mode,
+                      heroMobileImage,
+                      heroImage
+                    )}`}
                     onError={(e) => {
                       e.currentTarget.src = '/assets/hero-mows-banner.jpg';
                     }}
@@ -639,20 +661,20 @@ export default function HomePage() {
                       <span className="absolute top-3 right-3 text-[#FEB50D] text-lg font-bold animate-mows-twinkle z-10 drop-shadow-xs">
                         {idx % 2 === 0 ? '☆' : '♛'}
                       </span>
-                      <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#09226C]/88 via-[#09226C]/45 to-transparent p-3.5 pt-12">
-                        <div className="bg-white/95 backdrop-blur-xs rounded-2xl px-3.5 py-2 flex items-center justify-between gap-2 shadow-xs border border-[#09226C]/8">
-                          <div className="min-w-0">
-                            <h3 className="font-display text-lg sm:text-xl text-[#09226C] leading-none truncate">
-                              {cat.name}
-                            </h3>
-                            <p className="font-nav text-[11px] font-medium text-[#09226C]/65 mt-1 truncate">
-                              {cat.tagline || 'Shop Now →'}
+                      <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#09226C]/85 via-[#09226C]/35 to-transparent px-3 pb-3 pt-10 flex items-end justify-between gap-2">
+                        <div className="inline-flex flex-col bg-white/95 backdrop-blur-xs rounded-2xl px-3 py-1.5 shadow-xs min-w-0">
+                          <h3 className="font-display text-base sm:text-lg text-[#09226C] leading-none truncate">
+                            {cat.name}
+                          </h3>
+                          {cat.tagline && (
+                            <p className="font-nav text-[10px] font-medium text-[#09226C]/65 mt-0.5 truncate">
+                              {cat.tagline}
                             </p>
-                          </div>
-                          <span className="w-7 h-7 rounded-full bg-[#FFF9EB] text-[#09226C] group-hover:bg-[#FEB50D] flex items-center justify-center shrink-0 transition-colors">
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </span>
+                          )}
                         </div>
+                        <span className="w-7 h-7 rounded-full bg-[#FEB50D] text-[#09226C] flex items-center justify-center shrink-0 shadow-xs">
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </span>
                       </div>
                     </SmartLink>
                   ))}
@@ -689,7 +711,11 @@ export default function HomePage() {
                         src={activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
                         alt={activeMidSlide.alt_text || activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
                         style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
-                        className={`hidden sm:block w-full aspect-[8/3] object-cover mx-auto transition-transform duration-700 ease-out ${
+                        className={`hidden sm:block w-full ${
+                          activeMidSlide.fit_mode === 'contain'
+                            ? 'h-auto sm:max-h-[500px] object-contain'
+                            : 'aspect-[8/3] object-cover'
+                        } mx-auto transition-transform duration-700 ease-out ${
                           midHovered ? 'scale-[1.02]' : 'scale-100'
                         }`}
                         onError={(e) => {
@@ -700,7 +726,11 @@ export default function HomePage() {
                         src={activeMidSlide.mobile_image || activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
                         alt={activeMidSlide.alt_text || activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
                         style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
-                        className={`sm:hidden w-full ${activeMidSlide.mobile_image ? 'aspect-[4/5]' : 'aspect-[4/3]'} object-cover mx-auto block`}
+                        className={`sm:hidden w-full mx-auto block ${getMobileBannerImageClass(
+                          activeMidSlide.fit_mode,
+                          activeMidSlide.mobile_image,
+                          activeMidSlide.desktop_image || activeMidSlide.image
+                        )}`}
                         onError={(e) => {
                           e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
                         }}
@@ -712,7 +742,11 @@ export default function HomePage() {
                         src={activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
                         alt={activeMidSlide.alt_text || activeMidSlide.title || 'MOWS Promotional Showcase'}
                         style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
-                        className={`hidden sm:block relative z-10 w-full aspect-[8/3] object-cover mx-auto transition-transform duration-700 ease-out ${
+                        className={`hidden sm:block relative z-10 w-full ${
+                          activeMidSlide.fit_mode === 'contain'
+                            ? 'h-auto sm:max-h-[500px] object-contain'
+                            : 'aspect-[8/3] object-cover'
+                        } mx-auto transition-transform duration-700 ease-out ${
                           midHovered ? 'scale-[1.02]' : 'scale-100'
                         }`}
                         onError={(e) => {
@@ -723,7 +757,11 @@ export default function HomePage() {
                         src={activeMidSlide.mobile_image || activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
                         alt={activeMidSlide.alt_text || activeMidSlide.title || 'MOWS Promotional Showcase'}
                         style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
-                        className={`sm:hidden relative z-10 w-full ${activeMidSlide.mobile_image ? 'aspect-[4/5]' : 'aspect-[4/3]'} object-cover mx-auto block`}
+                        className={`sm:hidden relative z-10 w-full mx-auto block ${getMobileBannerImageClass(
+                          activeMidSlide.fit_mode,
+                          activeMidSlide.mobile_image,
+                          activeMidSlide.desktop_image || activeMidSlide.image
+                        )}`}
                         onError={(e) => {
                           e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
                         }}

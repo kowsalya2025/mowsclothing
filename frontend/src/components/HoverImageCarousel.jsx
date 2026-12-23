@@ -42,6 +42,13 @@ export default function HoverImageCarousel({
   const isHovered = hovered !== undefined ? hovered : localHovered;
 
   useEffect(() => {
+    if (validImages.length > 1 && typeof window !== 'undefined') {
+      const preloadImg = new window.Image();
+      preloadImg.src = validImages[1];
+    }
+  }, [validImages]);
+
+  useEffect(() => {
     if (isHovered || activeIdx > 0) setHasInteracted(true);
   }, [isHovered, activeIdx]);
 
@@ -97,7 +104,7 @@ export default function HoverImageCarousel({
     );
   }
 
-  const slidesToRender = hasInteracted ? validImages : [validImages[0]];
+  const slidesToRender = hasInteracted ? validImages : validImages.slice(0, 2);
 
   return (
     <div
@@ -127,8 +134,8 @@ export default function HoverImageCarousel({
             key={`${src}-${idx}`}
             src={src}
             alt={`${alt}${validImages.length > 1 ? ` (${idx + 1}/${validImages.length})` : ''}`}
-            loading={lazy && idx === 0 ? 'lazy' : undefined}
-            className={`absolute inset-0 ${className} transition-all duration-500 ease-out ${
+            loading={lazy && idx === 0 ? 'eager' : undefined}
+            className={`absolute inset-0 ${className} transition-all duration-300 ease-out ${
               isCurrent
                 ? `opacity-100 z-[1] ${isHovered ? zoomClass : 'scale-100'}`
                 : 'opacity-0 z-0 scale-100 pointer-events-none'

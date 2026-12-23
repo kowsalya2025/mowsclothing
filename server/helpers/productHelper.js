@@ -2,7 +2,20 @@ function hydrateProduct(doc, collectionMap = new Map()) {
   if (!doc) return null;
   const col = doc.collection_id ? collectionMap.get(Number(doc.collection_id)) : null;
   const imgs = Array.isArray(doc.images) ? [...doc.images].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)) : [];
-  const vars = Array.isArray(doc.variants) ? [...doc.variants].sort((a, b) => (a.id || 0) - (b.id || 0)) : [];
+  const vars = Array.isArray(doc.variants)
+    ? [...doc.variants]
+        .sort((a, b) => (a.id || 0) - (b.id || 0))
+        .map((v) => ({
+          ...v,
+          price_override:
+            v.price_override !== null &&
+            v.price_override !== undefined &&
+            String(v.price_override).trim() !== '' &&
+            Number(v.price_override) > 0
+              ? Number(v.price_override)
+              : null,
+        }))
+    : [];
 
   const price = Number(doc.price || 0);
   const compareAt = doc.compare_at_price !== null && doc.compare_at_price !== undefined && doc.compare_at_price !== ''

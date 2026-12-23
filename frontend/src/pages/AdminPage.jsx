@@ -24,6 +24,7 @@ import {
   DEFAULT_CUSTOMER_GALLERY,
   DEFAULT_HOMEPAGE_SECTION_ORDER,
   DEFAULT_SHOP_THE_LOOK,
+  DEFAULT_SUBCATEGORY_SHOWCASE,
   HOMEPAGE_SECTION_META,
   parseJsonList,
   resolveHomepageSectionOrder,
@@ -4046,9 +4047,85 @@ export default function AdminPage() {
                   label="Recently Purchased 'View All' Optional Banners (Leave empty to jump directly to linked Category / Products)"
                   slidesJson={settingsForm.recent_banners_json}
                   fallbackSingle=""
-                  onChange={(nextJson) => setSettingsForm({ ...settingsForm, recent_banners_json: nextJson })}
+                  onChange={(nextJson) => {
+                    setSettingsDirty(true);
+                    setSettingsForm({ ...settingsForm, recent_banners_json: nextJson });
+                  }}
                   onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
                 />
+              </div>
+
+              {/* Subcategory Showcase Cards Admin Editor (16 cards across 4 categories) */}
+              <div className="rounded-2xl border border-[#09226C]/15 bg-white p-4 space-y-4">
+                <div>
+                  <h3 className="font-bold text-sm text-[#09226C]">
+                    Category Subcategory Showcase Cards (T-Shirts, Bottoms, Co-ords &amp; Sets, Hoodies &amp; Sweatshirts)
+                  </h3>
+                  <p className="text-[11px] text-[#09226C]/65">
+                    Replace or customize the 4 visual subcategory cards shown on each category landing page (single-model no-text images recommended).
+                  </p>
+                </div>
+                {(() => {
+                  let parsedOverrides = {};
+                  try {
+                    const p = JSON.parse(settingsForm.subcategory_showcase_json || '{}');
+                    if (p && typeof p === 'object') parsedOverrides = p;
+                  } catch {}
+                  const updateSubCard = (catKey, cardIdx, patch) => {
+                    setSettingsDirty(true);
+                    const curCat = parsedOverrides[catKey] || {};
+                    const baseList = curCat.subcategories || DEFAULT_SUBCATEGORY_SHOWCASE[catKey].subcategories;
+                    const nextList = baseList.map((sc, i) => (i === cardIdx ? { ...sc, ...patch } : sc));
+                    const nextAll = { ...parsedOverrides, [catKey]: { ...curCat, subcategories: nextList } };
+                    setSettingsForm({ ...settingsForm, subcategory_showcase_json: JSON.stringify(nextAll) });
+                  };
+                  return (
+                    <div className="grid lg:grid-cols-2 gap-4">
+                      {Object.entries(DEFAULT_SUBCATEGORY_SHOWCASE).map(([catKey, catCfg]) => {
+                        const cards = parsedOverrides?.[catKey]?.subcategories || catCfg.subcategories;
+                        return (
+                          <div key={catKey} className="rounded-2xl border border-[#09226C]/12 bg-[#FFFDF8] p-3.5 space-y-2.5">
+                            <p className="font-bold text-xs uppercase tracking-wider text-[#09226C]">{catCfg.heading}</p>
+                            {cards.map((sc, cIdx) => (
+                              <div key={cIdx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2 rounded-xl bg-white border border-[#09226C]/10 text-[11px]">
+                                <img
+                                  src={sc.img}
+                                  alt={sc.title}
+                                  className="w-12 h-9 rounded-lg object-cover border border-[#09226C]/15 shrink-0"
+                                />
+                                <input
+                                  value={sc.title}
+                                  placeholder="Title"
+                                  onChange={(e) => updateSubCard(catKey, cIdx, { title: e.target.value })}
+                                  className="w-28 rounded-lg border border-[#09226C]/15 px-2 py-1 font-bold"
+                                />
+                                <input
+                                  value={sc.img}
+                                  placeholder="Image URL"
+                                  onChange={(e) => updateSubCard(catKey, cIdx, { img: e.target.value })}
+                                  className="flex-1 min-w-[110px] rounded-lg border border-[#09226C]/15 px-2 py-1"
+                                />
+                                <label className="px-2 py-1 rounded-lg bg-[#FFF4D6] border border-[#FEB50D] font-bold cursor-pointer shrink-0">
+                                  Upload
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={(e) =>
+                                      handleUploadImage(e.target.files?.[0], 'subcategories', (url) =>
+                                        updateSubCard(catKey, cIdx, { img: url })
+                                      )
+                                    }
+                                  />
+                                </label>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
 
               <OptionalShowcaseEditor
