@@ -39,7 +39,7 @@ function getCategoryShowcaseKey(category = '') {
 export default function ShopPage({ mode = 'all' }) {
   const { slug: collectionParam } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { collections, categories, settings, sectionPreviews, catalogRules, recentlyPurchased, featuredStyles, cartCount, cartSavings, setCartOpen } = useStore();
+  const { collections, categories, settings, sectionPreviews, catalogRules, recentlyPurchased, featuredStyles, cartCount, cartSavings, setCartOpen, loading: storeLoading } = useStore();
 
   const [products, setProducts] = useState([]);
   const [facets, setFacets] = useState({
@@ -618,8 +618,12 @@ export default function ShopPage({ mode = 'all' }) {
         }
         image={bannerImage || '/assets/hero-mows-banner.jpg'}
       />
-      {/* Top Plain Carousel Banner (Only rendered when slides exist & are Active; no fallback when 0 slides added) */}
-      {bannerImage && (
+      {/* Top Plain Carousel Banner (Skeleton while hydrating so fallback banner doesn't flash; hidden if 0 active slides) */}
+      {storeLoading ? (
+        <section className="max-w-[1320px] mx-auto sm:px-6 lg:px-8 sm:py-3">
+          <div className="w-full aspect-[4/3] sm:aspect-[12/5] sm:rounded-2xl bg-[#FFF4D6]/75 animate-pulse border border-[#09226C]/10" />
+        </section>
+      ) : bannerImage && (
       <section
         onMouseEnter={() => setBannerHovered(true)}
         onMouseLeave={() => setBannerHovered(false)}

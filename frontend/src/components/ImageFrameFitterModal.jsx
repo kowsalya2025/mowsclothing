@@ -93,9 +93,10 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
   const [loadError, setLoadError] = useState('');
   const [mode, setMode] = useState('cover'); // 'cover' | 'contain' | 'custom'
   const [scale, setScale] = useState(1); // relative to base cover scale
-  const [panX, setPanX] = useState(0); // normalized (-0.5..0.5 of frame)
+  const [panX, setPanX] = useState(0); // normalized (-limitX..limitX of frame)
   const [panY, setPanY] = useState(0);
   const [bgColor, setBgColor] = useState(defaultBg || '#FFFDF8');
+  const [blurSideFill, setBlurSideFill] = useState(false);
   const [losslessPng, setLosslessPng] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -105,6 +106,7 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
     setPanY(0);
     setScale(1);
     setMode('cover');
+    setBlurSideFill(false);
     setLoadError('');
   }, [src]);
 
@@ -154,9 +156,12 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
   }
 
   const containScaleFactor = dims ? Math.min(1 / baseNormW, 1 / baseNormH) : 1;
-  const effectiveScale = mode === 'contain' ? containScaleFactor : scale;
+  const effectiveScale = scale;
   const normW = baseNormW * effectiveScale;
   const normH = baseNormH * effectiveScale;
+  const limitX = Math.max(0.75, Math.abs(normW - 1) / 2 + 0.35);
+  const limitY = Math.max(0.75, Math.abs(normH - 1) / 2 + 0.35);
+  const isPortraitInWideFrame = Boolean(dims && imgRatio < targetRatio * 0.65);
 
   const handleLocalFilePick = (file) => {
     if (!file) return;
@@ -192,8 +197,8 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
     const dx = (e.clientX - dragRef.current.startX) / dragRef.current.w;
     const dy = (e.clientY - dragRef.current.startY) / dragRef.current.h;
     setMode('custom');
-    setPanX(Math.max(-0.85, Math.min(0.85, dragRef.current.startPanX + dx)));
-    setPanY(Math.max(-0.85, Math.min(0.85, dragRef.current.startPanY + dy)));
+    setPanX(Math.max(-limitX, Math.min(limitX, dragRef.current.startPanX + dx)));
+    setPanY(Math.max(-limitY, Math.min(limitY, dragRef.current.startPanY + dy)));
   };
 
   const handlePointerUp = () => {
@@ -214,6 +219,21 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
 
       ctx.fillStyle = bgColor || '#FFFDF8';
       ctx.fillRect(0, 0, targetWidth, targetHeight);
+
+      if (blurSideFill) {
+        ctx.save();
+        ctx.filter = 'blur(34px) saturate(1.1) brightness(0.95)';
+        const bgDrawW = baseNormW * targetWidth * 1.12;
+        const bgDrawH = baseNormH * targetHeight * 1.12;
+        ctx.drawImage(
+          dims.el,
+          (targetWidth - bgDrawW) / 2,
+          (targetHeight - bgDrawH) / 2,
+          bgDrawW,
+          bgDrawH
+        );
+        ctx.restore();
+      }
 
       const drawW = normW * targetWidth;
       const drawH = normH * targetHeight;
@@ -236,7 +256,9 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
     }
   };
 
-  const maxFrameHeight = targetRatio >= 1.8 ? 260 : 380;
+  const maxFrameHeight = targetRatio >= 1.8 ? 250 : 380;
+  const fitPreviewScale = Math.min(540 / targetWidth, maxFrameHeight / targetHeight);
+  const stageW = Math.max(160, Math.round(targetWidth * fitPreviewScale));
 
   return createPortal(
     <div className="fixed inset-0 z-[1000] bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
@@ -271,12 +293,27 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
               style={{
+                width: '100%',
+                maxWidth: `${stageW}px`,
                 aspectRatio: `${targetWidth} / ${targetHeight}`,
-                maxHeight: `${maxFrameHeight}px`,
                 backgroundColor: bgColor,
               }}
-              className="relative w-full max-w-[540px] rounded-xl overflow-hidden border-2 border-[#09226C] shadow-md select-none touch-none cursor-grab active:cursor-grabbing"
+              className="relative rounded-xl overflow-hidden border-2 border-[#09226C] shadow-md select-none touch-none cursor-grab active:cursor-grabbing"
             >
+              {dims && blurSideFill && (
+                <img
+                  src={imgSrc}
+                  alt=""
+                  draggable={false}
+                  style={{
+                    width: `${baseNormW * 112}%`,
+                    height: `${baseNormH * 112}%`,
+                    left: `${(0.5 - (baseNormW * 1.12) / 2) * 100}%`,
+                    top: `${(0.5 - (baseNormH * 1.12) / 2) * 100}%`,
+                  }}
+                  className="absolute max-w-none max-h-none pointer-events-none select-none blur-xl saturate-110 brightness-95"
+                />
+              )}
               {dims ? (
                 <img
                   src={imgSrc}
@@ -288,7 +325,7 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
                     left: `${(0.5 - normW / 2 + panX) * 100}%`,
                     top: `${(0.5 - normH / 2 + panY) * 100}%`,
                   }}
-                  className="absolute max-w-none max-h-none pointer-events-none select-none"
+                  className="absolute z-[1] max-w-none max-h-none pointer-events-none select-none"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-xs text-[#09226C]/60 p-6 text-center">
@@ -309,6 +346,12 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
               </span>
             </div>
 
+            {isPortraitInWideFrame && (
+              <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 text-center max-w-xl">
+                Portrait photo (`{dims.w}×{dims.h}`) inside a wide banner (`{targetWidth}×{targetHeight}`): either drag vertically after clicking <strong>Fill Frame</strong>, turn ON <strong>Soft Blur Fill</strong> below for studio-blended sides, or pick a landscape photo.
+              </p>
+            )}
+
             {loadError && (
               <p className="text-xs text-red-600 font-semibold">{loadError}</p>
             )}
@@ -324,7 +367,7 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
                     type="button"
                     onClick={() => {
                       setMode('custom');
-                      setScale((s) => Math.max(0.45, Number((s - 0.1).toFixed(2))));
+                      setScale((s) => Math.max(0.2, Number((s - 0.1).toFixed(2))));
                     }}
                     className="p-1 rounded-lg border border-[#09226C]/20 bg-white cursor-pointer"
                     aria-label="Zoom out"
@@ -335,7 +378,7 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
                     type="button"
                     onClick={() => {
                       setMode('custom');
-                      setScale((s) => Math.min(3, Number((s + 0.1).toFixed(2))));
+                      setScale((s) => Math.min(3.5, Number((s + 0.1).toFixed(2))));
                     }}
                     className="p-1 rounded-lg border border-[#09226C]/20 bg-white cursor-pointer"
                     aria-label="Zoom in"
@@ -346,8 +389,8 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
               </div>
               <input
                 type="range"
-                min="0.45"
-                max="3"
+                min="0.2"
+                max="3.5"
                 step="0.02"
                 value={effectiveScale}
                 onChange={(e) => {
@@ -378,6 +421,7 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
                     setScale(containScaleFactor);
                     setPanX(0);
                     setPanY(0);
+                    if (isPortraitInWideFrame) setBlurSideFill(true);
                   }}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-bold border cursor-pointer ${
                     mode === 'contain' ? 'bg-[#09226C] text-white border-[#09226C]' : 'bg-white text-[#09226C] border-[#09226C]/20'
@@ -421,6 +465,16 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
                   />
                 </div>
               </div>
+
+              <label className="inline-flex items-center gap-2 font-semibold text-[#09226C] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={blurSideFill}
+                  onChange={(e) => setBlurSideFill(e.target.checked)}
+                  className="accent-[#09226C]"
+                />
+                Soft Studio Blur Fill (blends blank sides for portrait photos in wide banners)
+              </label>
 
               <label className="inline-flex items-center gap-2 font-semibold text-[#09226C] cursor-pointer">
                 <input
