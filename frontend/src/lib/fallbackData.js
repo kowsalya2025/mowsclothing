@@ -120,7 +120,7 @@ export const DEFAULT_SHOP_THE_LOOK = [
     badge: 'Complete 2-Piece Set ₹1,499',
     image_url: '/assets/collections/vibe-tribe.jpg',
     bg_color: '#FFF4D6',
-    link_url: '/shop?category=Co-ordinated+Sets',
+    link_url: '/shop?category=co-ords-sets',
     offer_product_ids: [],
     banner_images_json: '[]',
   },
@@ -131,7 +131,7 @@ export const DEFAULT_SHOP_THE_LOOK = [
     badge: 'Hoodie ₹1,599 + Joggers ₹1,099',
     image_url: '/assets/collections/little-explorers.jpg',
     bg_color: '#EAF2FA',
-    link_url: '/shop?category=Hoodies',
+    link_url: '/shop?category=hoodies-sweatshirts',
     offer_product_ids: [],
     banner_images_json: '[]',
   },
@@ -143,7 +143,7 @@ export const DEFAULT_CUSTOMER_GALLERY = [
     title: 'Playful Everyday Fit · Age 7',
     subtitle: 'Korean-inspired street tees',
     image_url: '/assets/categories/tshirts.jpg',
-    link_url: '/shop?category=T-Shirts',
+    link_url: '/shop?category=t-shirts',
     offer_product_ids: [],
     banner_images_json: '[]',
   },
@@ -152,7 +152,7 @@ export const DEFAULT_CUSTOMER_GALLERY = [
     title: 'Cargo Ready Adventures · Age 8',
     subtitle: 'Relaxed cargos & joggers',
     image_url: '/assets/categories/bottoms.jpg',
-    link_url: '/shop?category=Bottoms',
+    link_url: '/shop?category=bottoms',
     offer_product_ids: [],
     banner_images_json: '[]',
   },
@@ -161,7 +161,7 @@ export const DEFAULT_CUSTOMER_GALLERY = [
     title: 'Co-ord Style Club · Age 6',
     subtitle: 'Matched top & bottom sets',
     image_url: '/assets/categories/coords.jpg',
-    link_url: '/shop?category=Co-ordinated+Sets',
+    link_url: '/shop?category=co-ords-sets',
     offer_product_ids: [],
     banner_images_json: '[]',
   },
@@ -170,7 +170,7 @@ export const DEFAULT_CUSTOMER_GALLERY = [
     title: 'Cool Street Layer · Age 9',
     subtitle: 'Cozy cotton-fleece hoodies',
     image_url: '/assets/categories/hoodies.jpg',
-    link_url: '/shop?category=Hoodies',
+    link_url: '/shop?category=hoodies-sweatshirts',
     offer_product_ids: [],
     banner_images_json: '[]',
   },
@@ -185,7 +185,38 @@ export function parseJsonList(raw, fallback = []) {
   return fallback;
 }
 
-export function extractActiveBannerUrls(rawJson) {
+export function normalizeCategorySlug(raw = '') {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  if (s === 'tshirts' || s === 't-shirts' || s.includes('t-shirt')) return 't-shirts';
+  if (s === 'bottoms' || ['cargo pants', 'joggers', 'shorts', 'relaxed pants'].includes(s) || s.includes('bottom')) return 'bottoms';
+  if (s.includes('co-ord') || s.includes('coord') || s.includes('co-ordinated')) return 'co-ords-sets';
+  if (s.includes('hoodie') || s.includes('sweatshirt')) return 'hoodies-sweatshirts';
+  return s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+export function resolveCategoryLink(cat) {
+  if (!cat) return '/shop';
+  const rawLink = String(cat.link_url || '').trim();
+  if (rawLink && !rawLink.includes('category=')) return rawLink;
+  const slug = normalizeCategorySlug(cat.slug || cat.name || '');
+  return slug ? `/shop?category=${encodeURIComponent(slug)}` : `/shop?category=${encodeURIComponent(cat.name || '')}`;
+}
+
+export function isScheduleActive(item) {
+  const now = Date.now();
+  if (item?.start_at) {
+    const startMs = Date.parse(item.start_at);
+    if (!Number.isNaN(startMs) && now < startMs) return false;
+  }
+  if (item?.end_at) {
+    const endMs = Date.parse(item.end_at);
+    if (!Number.isNaN(endMs) && now > endMs) return false;
+  }
+  return true;
+}
+
+export function extractActiveBannerItems(rawJson, maxCount = 8) {
   if (!rawJson) return [];
   try {
     const arr = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
@@ -194,13 +225,32 @@ export function extractActiveBannerUrls(rawJson) {
         .filter((item) => {
           if (!item) return false;
           if (typeof item === 'string') return item.trim() !== '';
-          return item.enabled !== false && Boolean(item.url && item.url.trim());
+          const desktop = (item.desktop_image || item.url || '').trim();
+          const mobile = (item.mobile_image || '').trim();
+          return item.enabled !== false && Boolean(desktop || mobile) && isScheduleActive(item);
         })
-        .map((item) => (typeof item === 'string' ? item.trim() : item.url.trim()))
-        .slice(0, 5);
+        .map((item) => {
+          if (typeof item === 'string') {
+            return { url: item.trim(), desktop_image: item.trim(), mobile_image: '', alt_text: '', focal_point: 'center' };
+          }
+          const desktop = (item.desktop_image || item.url || '').trim();
+          const mobile = (item.mobile_image || '').trim();
+          return {
+            url: desktop || mobile,
+            desktop_image: desktop || mobile,
+            mobile_image: mobile || desktop,
+            alt_text: (item.alt_text || '').trim(),
+            focal_point: item.focal_point || 'center',
+          };
+        })
+        .slice(0, maxCount);
     }
   } catch {}
   return [];
+}
+
+export function extractActiveBannerUrls(rawJson) {
+  return extractActiveBannerItems(rawJson, 8).map((b) => b.url);
 }
 
 /**
@@ -219,10 +269,10 @@ export function resolveOptionalLink(linkUrl, bannerJson, showcaseKey, showcaseId
 }
 
 export const FALLBACK_CATEGORIES = [
-  { id: 1, slug: 't-shirts', name: 'T-Shirts', tagline: 'Oversized & Graphic Tees', image_url: '/assets/categories/tshirts.jpg', banner_image_url: '/assets/banners/cat-tshirts.jpg', bg_color: '#EAF1FB', link_url: '/shop?category=T-Shirts', sort_order: 1 },
-  { id: 2, slug: 'bottoms', name: 'Bottoms', tagline: 'Cargos, Joggers & Shorts', image_url: '/assets/categories/bottoms.jpg', banner_image_url: '/assets/banners/cat-bottoms.jpg', bg_color: '#FFF6DC', link_url: '/shop?category=Bottoms', sort_order: 2 },
-  { id: 3, slug: 'co-ords-sets', name: 'Co-ords & Sets', tagline: 'Matching Everyday Outfits', image_url: '/assets/categories/coords.jpg', banner_image_url: '/assets/banners/cat-coords.jpg', bg_color: '#EAF1FB', link_url: '/shop?category=Co-ordinated+Sets', sort_order: 3 },
-  { id: 4, slug: 'hoodies-sweatshirts', name: 'Hoodies & Sweatshirts', tagline: 'Cozy Streetwear Layers', image_url: '/assets/categories/hoodies.jpg', banner_image_url: '/assets/banners/cat-hoodies.jpg', bg_color: '#FFF6DC', link_url: '/shop?category=Hoodies', sort_order: 4 },
+  { id: 1, slug: 't-shirts', name: 'T-Shirts', tagline: 'Oversized & Graphic Tees', image_url: '/assets/categories/tshirts.jpg', banner_image_url: '/assets/banners/cat-tshirts.jpg', bg_color: '#EAF1FB', link_url: '/shop?category=t-shirts', sort_order: 1 },
+  { id: 2, slug: 'bottoms', name: 'Bottoms', tagline: 'Cargos, Joggers & Shorts', image_url: '/assets/categories/bottoms.jpg', banner_image_url: '/assets/banners/cat-bottoms.jpg', bg_color: '#FFF6DC', link_url: '/shop?category=bottoms', sort_order: 2 },
+  { id: 3, slug: 'co-ords-sets', name: 'Co-ords & Sets', tagline: 'Matching Everyday Outfits', image_url: '/assets/categories/coords.jpg', banner_image_url: '/assets/banners/cat-coords.jpg', bg_color: '#EAF1FB', link_url: '/shop?category=co-ords-sets', sort_order: 3 },
+  { id: 4, slug: 'hoodies-sweatshirts', name: 'Hoodies & Sweatshirts', tagline: 'Cozy Streetwear Layers', image_url: '/assets/categories/hoodies.jpg', banner_image_url: '/assets/banners/cat-hoodies.jpg', bg_color: '#FFF6DC', link_url: '/shop?category=hoodies-sweatshirts', sort_order: 4 },
 ];
 
 export const FALLBACK_COLLECTIONS = [
@@ -246,7 +296,7 @@ export const FALLBACK_PRODUCTS = [
     sizes: ['4-5Y', '6-7Y', '8-9Y', '10-11Y', '12-13Y'],
     fabric_composition: 'Cotton Jersey (to be confirmed)', gsm: 'To be confirmed', fit_type: 'Oversized / Relaxed',
     neck_style: 'Ribbed Crew Neck', sleeve_type: 'Half Sleeve', print_technique: 'Screen Print (to be confirmed)',
-    care_instructions: 'Machine wash cold with similar colours.', age_range: '4–15 years',
+    care_instructions: 'Machine wash cold with similar colours.', age_range: '4–16 years',
     is_new_arrival: 1, is_featured: 1, total_stock: 55,
     variants: [
       { id: 2, sku: 'MR-001-NVY-67Y', color_name: 'Royal Navy', color_hex: '#09226C', size: '6-7Y', stock_qty: 15 },
@@ -266,7 +316,7 @@ export const FALLBACK_PRODUCTS = [
     sizes: ['4-5Y', '6-7Y', '8-9Y', '10-11Y'],
     fabric_composition: 'Cotton Jersey (to be confirmed)', gsm: 'To be confirmed', fit_type: 'Relaxed Fit',
     neck_style: 'Ribbed Crew Neck', sleeve_type: 'Half Sleeve', print_technique: 'Water-based Print',
-    care_instructions: 'Gentle machine wash cold.', age_range: '4–15 years',
+    care_instructions: 'Gentle machine wash cold.', age_range: '4–16 years',
     is_new_arrival: 1, is_featured: 1, total_stock: 48,
     variants: [
       { id: 9, sku: 'PB-001-CRM-67Y', color_name: 'Warm Cream', color_hex: '#F5EEDC', size: '6-7Y', stock_qty: 16 },
@@ -285,7 +335,7 @@ export const FALLBACK_PRODUCTS = [
     sizes: ['4-5Y', '6-7Y', '8-9Y', '10-11Y', '12-13Y'],
     fabric_composition: 'Cotton Twill (to be confirmed)', gsm: 'To be confirmed', fit_type: 'Relaxed Utility Fit',
     neck_style: 'Elasticated Waistband', sleeve_type: 'Full Length', print_technique: 'Solid Garment Dye',
-    care_instructions: 'Machine wash cold separately.', age_range: '4–15 years',
+    care_instructions: 'Machine wash cold separately.', age_range: '4–16 years',
     is_new_arrival: 1, is_featured: 1, total_stock: 45,
     variants: [
       { id: 15, sku: 'LE-001-OLV-67Y', color_name: 'Olive Green', color_hex: '#5E6846', size: '6-7Y', stock_qty: 15 },
@@ -304,7 +354,7 @@ export const FALLBACK_PRODUCTS = [
     sizes: ['6-7Y', '8-9Y', '10-11Y', '12-13Y'],
     fabric_composition: 'Cotton Fleece (to be confirmed)', gsm: 'To be confirmed', fit_type: 'Relaxed Boxy Fit',
     neck_style: 'Double-lined Hood', sleeve_type: 'Full Sleeve', print_technique: 'Embroidery + Print',
-    care_instructions: 'Machine wash cold inside out.', age_range: '4–15 years',
+    care_instructions: 'Machine wash cold inside out.', age_range: '4–16 years',
     is_new_arrival: 1, is_featured: 1, total_stock: 40,
     variants: [
       { id: 21, sku: 'LE-002-NVY-89Y', color_name: 'Royal Navy', color_hex: '#09226C', size: '8-9Y', stock_qty: 15 },

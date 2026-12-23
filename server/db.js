@@ -95,12 +95,19 @@ async function nextId(db, name) {
 }
 
 function getConfig() {
+  const rzpFlag = String(process.env.RAZORPAY_ENABLED ?? '').trim().toLowerCase();
+  const hasRzpKeys = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+  const rzpEnabled =
+    rzpFlag === '0' || rzpFlag === 'false'
+      ? false
+      : rzpFlag === '1' || rzpFlag === 'true' || hasRzpKeys;
+
   return {
     env: process.env.APP_ENV || process.env.NODE_ENV || 'production',
     jwtSecret: process.env.JWT_SECRET || 'mows_local_dev_secret_change_before_godaddy_deploy_2026',
     jwtTtlSeconds: 60 * 60 * 24 * 7,
     razorpay: {
-      enabled: process.env.RAZORPAY_ENABLED === '1' || process.env.RAZORPAY_ENABLED === 'true',
+      enabled: rzpEnabled,
       keyId: process.env.RAZORPAY_KEY_ID || '',
       keySecret: process.env.RAZORPAY_KEY_SECRET || '',
       webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || '',

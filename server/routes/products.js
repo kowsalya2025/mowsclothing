@@ -5,7 +5,21 @@ const { hydrateProduct } = require('../helpers/productHelper');
 
 const router = express.Router();
 
-const SIZE_ORDER = ['4-5Y', '6-7Y', '8-9Y', '10-11Y', '12-13Y', '14-15Y'];
+const SIZE_ORDER = ['4-5Y', '6-7Y', '8-9Y', '10-11Y', '12-13Y', '14-15Y', '15-16Y'];
+
+const AGE_GROUP_SIZES = {
+  '4-6y': ['4-5Y', '6-7Y'],
+  '7-9y': ['6-7Y', '8-9Y'],
+  '10-12y': ['10-11Y', '12-13Y'],
+  '13-16y': ['12-13Y', '14-15Y', '15-16Y', '13-16Y'],
+};
+
+function addDeduped(map, value) {
+  const clean = cleanString(value || '', 120);
+  if (!clean) return;
+  const key = clean.toLowerCase();
+  if (!map.has(key)) map.set(key, clean);
+}
 
 router.get('/products', async (req, res) => {
   try {
@@ -19,22 +33,26 @@ router.get('/products', async (req, res) => {
     const colMap = new Map(collectionsRaw.map((c) => [Number(c.id), c]));
     const hydratedAll = allActive.map((p) => hydrateProduct(p, colMap));
 
-    // Collect global catalog facets
-    const catSet = new Set();
-    const sizeSet = new Set();
+    // Collect global catalog facets (case-insensitively deduplicated)
+    const catMap = new Map();
+    const sizeMap = new Map();
     const colorMap = new Map();
-    const fitSet = new Set();
-    const sleeveSet = new Set();
-    const neckSet = new Set();
+    const fitMap = new Map();
+    const sleeveMap = new Map();
+    const neckMap = new Map();
 
     for (const p of hydratedAll) {
-      if (p.category) catSet.add(p.category);
-      if (p.fit_type) fitSet.add(p.fit_type);
-      if (p.sleeve_type) sleeveSet.add(p.sleeve_type);
-      if (p.neck_style) neckSet.add(p.neck_style);
-      for (const sz of p.sizes || []) sizeSet.add(sz);
+      addDeduped(catMap, p.category);
+      addDeduped(fitMap, p.fit_type);
+      addDeduped(sleeveMap, p.sleeve_type);
+      addDeduped(neckMap, p.neck_style);
+      for (const sz of p.sizes || []) {
+        const cleanSz = cleanString(sz, 30).toUpperCase();
+        if (cleanSz && !sizeMap.has(cleanSz.toLowerCase())) sizeMap.set(cleanSz.toLowerCase(), sz.trim());
+      }
       for (const c of p.colors || []) {
-        if (!colorMap.has(c.name)) colorMap.set(c.name, c);
+        const cKey = String(c.name || '').trim().toLowerCase();
+        if (cKey && !colorMap.has(cKey)) colorMap.set(cKey, { name: c.name.trim(), hex: c.hex });
       }
     }
 
@@ -52,8 +70,8 @@ router.get('/products', async (req, res) => {
         const pc = (p.category || '').toLowerCase();
         if (catL === 't-shirts' || catL === 'tshirts') return pc.includes('t-shirt') || pc === catL;
         if (catL === 'bottoms') return ['cargo pants', 'joggers', 'shorts', 'relaxed pants'].includes(pc) || pc === catL;
-        if (catL.includes('hoodie')) return pc.includes('hoodie') || pc.includes('sweatshirt') || pc === catL;
-        if (catL.includes('co-ord') || catL.includes('coord')) return pc.includes('co-ord') || pc.includes('coord') || pc.includes('set');
+        if (catL.includes('hoodie') || catL.includes('sweatshirt')) return pc.includes('hoodie') || pc.includes('sweatshirt') || pc === catL;
+        if (catL.includes('co-ord') || catL.includes('coord') || catL.includes('co-ordinated')) return pc.includes('co-ord') || pc.includes('coord') || pc.includes('set');
         return pc === catL;
       });
     }
@@ -109,27 +127,59 @@ router.get('/products', async (req, res) => {
       const maxP = Number(req.query.max_price);
       items = items.filter((p) => p.price <= maxP);
     }
+    if (req.query.in_stock === '1') {
+      items = items.filter((p) => Number(p.total_stock || 0) > 0);
+    }
+    if (req.query.age_group) {
+      const ageKey = cleanString(req.query.age_group, 30).toLowerCase();
+      const targetSizes = AGE_GROUP_SIZES[ageKey] || [];
+      if (targetSizes.length > 0) {
+        items = items.filter((p) =>
+          (p.variants || []).some((v) => targetSizes.includes(String(v.size || '').toUpperCase()) && Number(v.stock_qty) > 0)
+        );
+      }
+    }
+    let searchQueryLower = '';
     if (req.query.search) {
-      const q = cleanString(req.query.search, 120).toLowerCase();
-      items = items.filter(
-        (p) =>
-          (p.name || '').toLowerCase().includes(q) ||
-          (p.short_description || '').toLowerCase().includes(q) ||
-          (p.category || '').toLowerCase().includes(q) ||
-          (p.sku || '').toLowerCase().includes(q)
-      );
+      searchQueryLower = cleanString(req.query.search, 120).toLowerCase();
+      const tokens = searchQueryLower.split(/\s+/).filter(Boolean);
+      items = items.filter((p) => {
+        const colorNames = (p.colors || []).map((c) => String(c.name || '').toLowerCase()).join(' ');
+        const haystack = [
+          p.name || '',
+          p.sku || '',
+          p.category || '',
+          p.collection_name || '',
+          p.short_description || '',
+          colorNames,
+        ]
+          .join(' ')
+          .toLowerCase();
+        return tokens.every((tok) => {
+          if (tok.length <= 2) {
+            const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return new RegExp(`\\b${escaped}`, 'i').test(haystack);
+          }
+          return haystack.includes(tok);
+        });
+      });
     }
     if (req.query.size) {
-      const sz = cleanString(req.query.size, 30);
-      items = items.filter((p) => (p.variants || []).some((v) => v.size === sz && Number(v.stock_qty) > 0));
+      const sz = cleanString(req.query.size, 30).toLowerCase();
+      items = items.filter((p) => (p.variants || []).some((v) => String(v.size || '').toLowerCase() === sz && Number(v.stock_qty) > 0));
     }
     if (req.query.color) {
-      const clr = cleanString(req.query.color, 60);
-      items = items.filter((p) => (p.variants || []).some((v) => v.color_name === clr && Number(v.stock_qty) > 0));
+      const clr = cleanString(req.query.color, 60).toLowerCase();
+      items = items.filter((p) => (p.variants || []).some((v) => String(v.color_name || '').toLowerCase() === clr && Number(v.stock_qty) > 0));
     }
 
     const sortKey = req.query.sort || 'newest';
     items.sort((a, b) => {
+      if (searchQueryLower) {
+        const aExact = (a.sku || '').toLowerCase() === searchQueryLower || (a.name || '').toLowerCase().startsWith(searchQueryLower) ? 1 : 0;
+        const bExact = (b.sku || '').toLowerCase() === searchQueryLower || (b.name || '').toLowerCase().startsWith(searchQueryLower) ? 1 : 0;
+        if (aExact !== bExact) return bExact - aExact;
+      }
       if (sortKey === 'price_asc') return a.price - b.price || b.id - a.id;
       if (sortKey === 'price_desc') return b.price - a.price || b.id - a.id;
       if (sortKey === 'popular') {
@@ -160,19 +210,19 @@ router.get('/products', async (req, res) => {
         total_pages: totalPages,
       },
       facets: {
-        categories: Array.from(catSet).sort(),
-        sizes: Array.from(sizeSet).sort((a, b) => {
-          const ia = SIZE_ORDER.indexOf(a);
-          const ib = SIZE_ORDER.indexOf(b);
+        categories: Array.from(catMap.values()).sort(),
+        sizes: Array.from(sizeMap.values()).sort((a, b) => {
+          const ia = SIZE_ORDER.indexOf(a.toUpperCase());
+          const ib = SIZE_ORDER.indexOf(b.toUpperCase());
           if (ia !== -1 && ib !== -1) return ia - ib;
           if (ia !== -1) return -1;
           if (ib !== -1) return 1;
           return a.localeCompare(b);
         }),
         colors: Array.from(colorMap.values()).sort((a, b) => a.name.localeCompare(b.name)),
-        fit_types: Array.from(fitSet).sort(),
-        sleeve_types: Array.from(sleeveSet).sort(),
-        neck_styles: Array.from(neckSet).sort(),
+        fit_types: Array.from(fitMap.values()).sort(),
+        sleeve_types: Array.from(sleeveMap.values()).sort(),
+        neck_styles: Array.from(neckMap.values()).sort(),
       },
     });
   } catch (err) {

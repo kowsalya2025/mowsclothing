@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight, Feather, Gem, ShieldCheck, Smile, Sparkles } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
@@ -10,7 +10,9 @@ import {
   DEFAULT_SHOP_THE_LOOK,
   extractActiveBannerUrls,
   FALLBACK_PRODUCTS,
+  isScheduleActive,
   parseJsonList,
+  resolveCategoryLink,
   resolveHomepageSectionOrder,
   resolveOptionalLink,
 } from '../lib/fallbackData';
@@ -40,9 +42,21 @@ function SmartLink({ to = '/shop', children, className = '', style = {} }) {
 }
 
 export default function HomePage() {
-  const { settings, collections, categories, newArrivals, featuredStyles, recentlyPurchased, hasRecentOrders } = useStore();
+  const {
+    settings,
+    collections,
+    categories,
+    newArrivals,
+    featuredStyles,
+    recentlyPurchased,
+    hasRecentOrders,
+    loading: storeLoading,
+  } = useStore();
   const displayArrivals = newArrivals.slice(0, 4);
-  const displayRecent = (recentlyPurchased?.length ? recentlyPurchased : featuredStyles?.length ? featuredStyles : newArrivals).slice(0, 5);
+  const justLandedIds = new Set(displayArrivals.map((p) => Number(p.id)));
+  const recentPool = recentlyPurchased?.length ? recentlyPurchased : featuredStyles?.length ? featuredStyles : newArrivals;
+  const dedupedRecent = recentPool.filter((p) => !justLandedIds.has(Number(p.id)));
+  const displayRecent = (dedupedRecent.length >= 4 ? dedupedRecent : recentPool).slice(0, 5);
   const shopTheLookItems = parseJsonList(settings.shop_the_look_json, DEFAULT_SHOP_THE_LOOK);
   const galleryItems = parseJsonList(settings.customer_gallery_json, DEFAULT_CUSTOMER_GALLERY);
 
@@ -54,6 +68,8 @@ export default function HomePage() {
         settings.hero_mode ||
         ((settings.hero_image || '').startsWith('/uploads/') ? 'full_banner' : 'split'),
       image: settings.hero_image || '/assets/hero-mows-banner.jpg',
+      desktop_image: settings.hero_image || '/assets/hero-mows-banner.jpg',
+      mobile_image: '',
       bg_color: settings.hero_bg_color || '#FDF7EB',
       bg_image: settings.hero_bg_image || '',
       show_logo: settings.hero_show_logo !== '0',
@@ -72,7 +88,9 @@ export default function HomePage() {
       try {
         const parsed = JSON.parse(settings.hero_banners_json);
         if (Array.isArray(parsed)) {
-          return parsed.filter((s) => s && s.enabled !== false && s.image).slice(0, 5);
+          return parsed
+            .filter((s) => s && s.enabled !== false && (s.desktop_image || s.image || s.mobile_image) && isScheduleActive(s))
+            .slice(0, 10);
         }
       } catch {
         // Ignore malformed JSON and use fallback slide
@@ -87,7 +105,9 @@ export default function HomePage() {
       try {
         const parsed = JSON.parse(settings.mid_banners_json);
         if (Array.isArray(parsed)) {
-          return parsed.filter((s) => s && s.enabled !== false && s.image).slice(0, 3);
+          return parsed
+            .filter((s) => s && s.enabled !== false && (s.desktop_image || s.image || s.mobile_image) && isScheduleActive(s))
+            .slice(0, 5);
         }
       } catch {}
     }
@@ -99,6 +119,8 @@ export default function HomePage() {
   const [midSlideIdx, setMidSlideIdx] = useState(0);
   const [midHovered, setMidHovered] = useState(false);
   const [hoveredKey, setHoveredKey] = useState(null);
+  const heroTouchXRef = useRef(null);
+  const midTouchXRef = useRef(null);
 
   useEffect(() => {
     if (slideIdx >= slides.length) setSlideIdx(0);
@@ -158,16 +180,32 @@ export default function HomePage() {
       (!activeSlide.mode && (activeSlide.image || '').startsWith('/uploads/'))
     : false;
   const heroBgColor = activeSlide?.bg_color || '#FDF7EB';
-  const heroImage = activeSlide?.image || '/assets/hero-mows-banner.jpg';
+  const heroImage = activeSlide?.desktop_image || activeSlide?.image || '/assets/hero-mows-banner.jpg';
+  const heroMobileImage = activeSlide?.mobile_image || '';
+  const heroFocal = activeSlide?.focal_point || 'center';
 
   return (
     <div className="relative z-10 bg-transparent">
-      {/* Section 3: Dynamic Hero / Campaign Banner Carousel (Only visible when slides exist & are Active) */}
-      {activeSlide && (
+      {/* Section 3: Dynamic Hero / Campaign Banner Carousel (Skeleton while hydrating to avoid old-banner flash) */}
+      {storeLoading ? (
+        <section className="max-w-[1320px] mx-auto sm:px-6 lg:px-8 sm:py-4">
+          <div className="w-full aspect-[4/3] sm:aspect-[8/3] sm:rounded-2xl bg-[#FFF4D6]/80 animate-pulse border border-[#09226C]/10" />
+        </section>
+      ) : activeSlide && (
       <section
         onMouseEnter={() => setHeroHovered(true)}
         onMouseLeave={() => setHeroHovered(false)}
-        className="relative overflow-hidden border-b border-[#09226C]/10 transition-colors duration-300"
+        onTouchStart={(e) => {
+          heroTouchXRef.current = e.touches?.[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          if (heroTouchXRef.current === null || slides.length <= 1) return;
+          const delta = (e.changedTouches?.[0]?.clientX ?? heroTouchXRef.current) - heroTouchXRef.current;
+          heroTouchXRef.current = null;
+          if (Math.abs(delta) < 35) return;
+          setSlideIdx((prev) => (delta < 0 ? (prev + 1) % slides.length : (prev - 1 + slides.length) % slides.length));
+        }}
+        className="group relative overflow-hidden border-b border-[#09226C]/10 transition-colors duration-300"
         style={{
           backgroundColor: heroBgColor,
           ...(activeSlide.bg_image
@@ -181,36 +219,54 @@ export default function HomePage() {
       >
         {isFullBanner ? (
           <div className="max-w-[1320px] mx-auto sm:px-6 lg:px-8 sm:py-4">
-            <div className="group relative overflow-hidden sm:rounded-2xl sm:border sm:border-[#09226C]/10 sm:shadow-xs flex items-center justify-center">
+            <div className="relative overflow-hidden sm:rounded-2xl sm:border sm:border-[#09226C]/10 sm:shadow-xs flex items-center justify-center">
               <HeroMotionGraphics isFullBanner />
               {activeSlide.primary_btn_link ? (
                 <SmartLink to={activeSlide.primary_btn_link} className="block w-full relative z-10">
                   <img
                     src={heroImage}
-                    alt={activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
-                    className={
-                      activeSlide.fit_mode === 'contain'
-                        ? `w-full aspect-[4/3] sm:aspect-[8/3] object-cover sm:object-contain object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
-                        : `w-full aspect-[4/3] sm:aspect-[8/3] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
-                    }
+                    alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
+                    style={{ objectPosition: heroFocal }}
+                    className={`hidden sm:block w-full aspect-[8/3] object-cover mx-auto transition-transform duration-700 ease-out ${
+                      heroHovered ? 'scale-[1.02]' : 'scale-100'
+                    }`}
+                    onError={(e) => {
+                      e.currentTarget.src = '/assets/hero-mows-banner.jpg';
+                    }}
+                  />
+                  <img
+                    src={heroMobileImage || heroImage}
+                    alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
+                    style={{ objectPosition: heroFocal }}
+                    className={`sm:hidden w-full ${heroMobileImage ? 'aspect-[4/5]' : 'aspect-[4/3]'} object-cover mx-auto block`}
                     onError={(e) => {
                       e.currentTarget.src = '/assets/hero-mows-banner.jpg';
                     }}
                   />
                 </SmartLink>
               ) : (
-                <img
-                  src={heroImage}
-                  alt={activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
-                  className={
-                    activeSlide.fit_mode === 'contain'
-                      ? `relative z-10 w-full aspect-[4/3] sm:aspect-[8/3] object-cover sm:object-contain object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
-                      : `relative z-10 w-full aspect-[4/3] sm:aspect-[8/3] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${heroHovered ? 'scale-[1.03]' : 'scale-100'}`
-                  }
-                  onError={(e) => {
-                    e.currentTarget.src = '/assets/hero-mows-banner.jpg';
-                  }}
-                />
+                <>
+                  <img
+                    src={heroImage}
+                    alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
+                    style={{ objectPosition: heroFocal }}
+                    className={`hidden sm:block relative z-10 w-full aspect-[8/3] object-cover mx-auto transition-transform duration-700 ease-out ${
+                      heroHovered ? 'scale-[1.02]' : 'scale-100'
+                    }`}
+                    onError={(e) => {
+                      e.currentTarget.src = '/assets/hero-mows-banner.jpg';
+                    }}
+                  />
+                  <img
+                    src={heroMobileImage || heroImage}
+                    alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
+                    style={{ objectPosition: heroFocal }}
+                    className={`sm:hidden relative z-10 w-full ${heroMobileImage ? 'aspect-[4/5]' : 'aspect-[4/3]'} object-cover mx-auto block`}
+                    onError={(e) => {
+                      e.currentTarget.src = '/assets/hero-mows-banner.jpg';
+                    }}
+                  />
+                </>
               )}
 
               {activeSlide.show_overlay_btn && activeSlide.primary_btn_text && activeSlide.primary_btn_link && (
@@ -332,34 +388,34 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* Carousel Controls (Only shown when 2+ slides are active) */}
+        {/* Carousel Controls (Edge-tucked hover controls on desktop, touch swipe + safe-zone dots) */}
         {slides.length > 1 && (
           <>
             <button
               type="button"
               onClick={() => setSlideIdx((prev) => (prev - 1 + slides.length) % slides.length)}
               aria-label="Previous banner"
-              className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center transition cursor-pointer"
+              className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => setSlideIdx((prev) => (prev + 1) % slides.length)}
               aria-label="Next banner"
-              className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center transition cursor-pointer"
+              className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
             >
-              <ChevronRight className="w-5 h-5" />
+              <ChevronRight className="w-4 h-4" />
             </button>
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-white/80 backdrop-blur-xs px-3 py-1 rounded-full shadow-xs">
+            <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-white/85 backdrop-blur-xs px-3 py-1 rounded-full shadow-xs">
               {slides.map((s, idx) => (
                 <button
                   key={s.id || idx}
                   type="button"
                   onClick={() => setSlideIdx(idx)}
                   aria-label={`Show banner ${idx + 1}`}
-                  className={`h-2.5 rounded-full transition-all cursor-pointer ${
-                    idx === slideIdx ? 'w-7 bg-[#09226C]' : 'w-2.5 bg-[#09226C]/30 hover:bg-[#FEB50D]'
+                  className={`h-2 rounded-full transition-all cursor-pointer ${
+                    idx === slideIdx ? 'w-6 bg-[#09226C]' : 'w-2 bg-[#09226C]/30 hover:bg-[#FEB50D]'
                   }`}
                 />
               ))}
@@ -369,8 +425,33 @@ export default function HomePage() {
       </section>
       )}
 
-      {/* Admin-Controlled Reorderable Homepage Sections (Hero trust strip merged into bottom Quality Standard bar) */}
-      <div className="pt-4 sm:pt-6">
+      {/* Quick Shop by Age Chips (4–16 Years) */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5">
+        <div className="flex items-center justify-center sm:justify-between flex-wrap gap-2.5 bg-white/85 rounded-2xl border border-[#09226C]/10 px-4 py-2.5 shadow-2xs">
+          <span className="font-nav text-xs font-extrabold uppercase tracking-wider text-[#09226C] inline-flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-[#FEB50D]" /> Shop by Boys Age (4–16Y):
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              ['4-6y', '4–6 Years'],
+              ['7-9y', '7–9 Years'],
+              ['10-12y', '10–12 Years'],
+              ['13-16y', '13–16 Years'],
+            ].map(([slug, label]) => (
+              <Link
+                key={slug}
+                to={`/shop?age_group=${slug}`}
+                className="px-3.5 py-1 rounded-full bg-[#FFF9EB] hover:bg-[#FEB50D] text-[#09226C] border border-[#09226C]/15 text-xs font-bold transition-colors"
+              >
+                {label}
+              </Link>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Admin-Controlled Reorderable Homepage Sections */}
+      <div className="pt-2 sm:pt-4">
       {(() => {
         const orderedKeys = resolveHomepageSectionOrder(settings.homepage_section_order);
         const sections = {
@@ -517,7 +598,7 @@ export default function HomePage() {
                     <MowsYellowCrown className="w-8 h-7 sm:w-9 sm:h-8 -mt-2" />
                   </div>
                   <p className="text-sm text-[#09226C]/75 mt-1.5">
-                    Modern Korean-inspired silhouettes crafted for ages 4–15.
+                    Modern Korean-inspired silhouettes crafted for boys aged 4–16.
                   </p>
                 </div>
 
@@ -538,7 +619,7 @@ export default function HomePage() {
                     return (
                     <SmartLink
                       key={cat.id || cat.slug}
-                      to={cat.link_url || `/shop?category=${encodeURIComponent(cat.name)}`}
+                      to={resolveCategoryLink(cat)}
                       onMouseEnter={() => setHoveredKey(`cat-${cat.id || cat.slug}`)}
                       onMouseLeave={() => setHoveredKey(null)}
                       style={{ backgroundColor: cat.bg_color || (idx % 2 === 0 ? '#EAF1FB' : '#FFF6DC') }}
@@ -582,6 +663,16 @@ export default function HomePage() {
                 className="max-w-[1320px] mx-auto px-0 sm:px-6 lg:px-8 pb-10"
                 onMouseEnter={() => setMidHovered(true)}
                 onMouseLeave={() => setMidHovered(false)}
+                onTouchStart={(e) => {
+                  midTouchXRef.current = e.touches?.[0]?.clientX ?? null;
+                }}
+                onTouchEnd={(e) => {
+                  if (midTouchXRef.current === null || midSlides.length <= 1) return;
+                  const delta = (e.changedTouches?.[0]?.clientX ?? midTouchXRef.current) - midTouchXRef.current;
+                  midTouchXRef.current = null;
+                  if (Math.abs(delta) < 35) return;
+                  setMidSlideIdx((prev) => (delta < 0 ? (prev + 1) % midSlides.length : (prev - 1 + midSlides.length) % midSlides.length));
+                }}
               >
                 <div
                   className="group relative rounded-none sm:rounded-2xl overflow-hidden border-y sm:border border-[#09226C]/12 shadow-sm mows-card-hover flex items-center justify-center"
@@ -592,31 +683,49 @@ export default function HomePage() {
                   {activeMidSlide.primary_btn_link ? (
                     <SmartLink to={activeMidSlide.primary_btn_link} className="block w-full relative z-10">
                       <img
-                        src={activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
-                        alt={activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
-                        className={
-                          activeMidSlide.fit_mode === 'contain'
-                            ? `w-full aspect-[4/3] sm:aspect-[8/3] object-cover sm:object-contain object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
-                            : `w-full aspect-[4/3] sm:aspect-[8/3] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
-                        }
+                        src={activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
+                        alt={activeMidSlide.alt_text || activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
+                        style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
+                        className={`hidden sm:block w-full aspect-[8/3] object-cover mx-auto transition-transform duration-700 ease-out ${
+                          midHovered ? 'scale-[1.02]' : 'scale-100'
+                        }`}
+                        onError={(e) => {
+                          e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
+                        }}
+                      />
+                      <img
+                        src={activeMidSlide.mobile_image || activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
+                        alt={activeMidSlide.alt_text || activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
+                        style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
+                        className={`sm:hidden w-full ${activeMidSlide.mobile_image ? 'aspect-[4/5]' : 'aspect-[4/3]'} object-cover mx-auto block`}
                         onError={(e) => {
                           e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
                         }}
                       />
                     </SmartLink>
                   ) : (
-                    <img
-                      src={activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
-                      alt={activeMidSlide.title || 'MOWS Promotional Showcase'}
-                      className={
-                        activeMidSlide.fit_mode === 'contain'
-                          ? `relative z-10 w-full aspect-[4/3] sm:aspect-[8/3] object-cover sm:object-contain object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
-                          : `relative z-10 w-full aspect-[4/3] sm:aspect-[8/3] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${midHovered ? 'scale-[1.03]' : 'scale-100'}`
-                      }
-                      onError={(e) => {
-                        e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
-                      }}
-                    />
+                    <>
+                      <img
+                        src={activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
+                        alt={activeMidSlide.alt_text || activeMidSlide.title || 'MOWS Promotional Showcase'}
+                        style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
+                        className={`hidden sm:block relative z-10 w-full aspect-[8/3] object-cover mx-auto transition-transform duration-700 ease-out ${
+                          midHovered ? 'scale-[1.02]' : 'scale-100'
+                        }`}
+                        onError={(e) => {
+                          e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
+                        }}
+                      />
+                      <img
+                        src={activeMidSlide.mobile_image || activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
+                        alt={activeMidSlide.alt_text || activeMidSlide.title || 'MOWS Promotional Showcase'}
+                        style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
+                        className={`sm:hidden relative z-10 w-full ${activeMidSlide.mobile_image ? 'aspect-[4/5]' : 'aspect-[4/3]'} object-cover mx-auto block`}
+                        onError={(e) => {
+                          e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
+                        }}
+                      />
+                    </>
                   )}
 
                   {midSlides.length > 1 && (
@@ -625,7 +734,7 @@ export default function HomePage() {
                         type="button"
                         onClick={() => setMidSlideIdx((prev) => (prev - 1 + midSlides.length) % midSlides.length)}
                         aria-label="Previous middle banner"
-                        className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center cursor-pointer"
+                        className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
                       >
                         <ChevronLeft className="w-4 h-4" />
                       </button>
@@ -633,11 +742,11 @@ export default function HomePage() {
                         type="button"
                         onClick={() => setMidSlideIdx((prev) => (prev + 1) % midSlides.length)}
                         aria-label="Next middle banner"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center cursor-pointer"
+                        className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
                       >
                         <ChevronRight className="w-4 h-4" />
                       </button>
-                      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-white/85 px-3 py-1 rounded-full shadow-xs">
+                      <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-white/85 px-3 py-1 rounded-full shadow-xs">
                         {midSlides.map((s, idx) => (
                           <button
                             key={s.id || idx}

@@ -5,8 +5,10 @@ import { apiRequest, formatINR } from '../lib/api';
 import {
   DEFAULT_CUSTOMER_GALLERY,
   DEFAULT_SHOP_THE_LOOK,
+  extractActiveBannerItems,
   extractActiveBannerUrls,
   FALLBACK_PRODUCTS,
+  normalizeCategorySlug,
   parseJsonList,
 } from '../lib/fallbackData';
 import { useStore } from '../context/StoreContext';
@@ -127,6 +129,8 @@ export default function ShopPage({ mode = 'all' }) {
   const showcaseKeyParam = searchParams.get('showcase') || '';
   const showcaseIdxParam = searchParams.get('showcase_idx') || '';
   const selectedSize = searchParams.get('size') || '';
+  const selectedAgeGroup = searchParams.get('age_group') || '';
+  const inStockOnly = searchParams.get('in_stock') === '1';
   const selectedColor = searchParams.get('color') || '';
   const selectedFit = searchParams.get('fit_type') || '';
   const selectedSleeve = searchParams.get('sleeve_type') || '';
@@ -153,6 +157,8 @@ export default function ShopPage({ mode = 'all' }) {
     if (selectedOfferIds) qs.set('offer_ids', selectedOfferIds);
     if (isOnSaleOnly) qs.set('on_sale', '1');
     if (selectedSize) qs.set('size', selectedSize);
+    if (selectedAgeGroup) qs.set('age_group', selectedAgeGroup);
+    if (inStockOnly) qs.set('in_stock', '1');
     if (selectedColor) qs.set('color', selectedColor);
     if (selectedFit) qs.set('fit_type', selectedFit);
     if (selectedSleeve) qs.set('sleeve_type', selectedSleeve);
@@ -276,7 +282,9 @@ export default function ShopPage({ mode = 'all' }) {
   const activeCollectionObj = collections.find((c) => c.slug === selectedCollection);
   const activeCategoryObj = categories.find((c) => {
     if (selectedCategory) {
+      const targetSlug = normalizeCategorySlug(selectedCategory);
       return (
+        normalizeCategorySlug(c.slug || c.name) === targetSlug ||
         c.name.toLowerCase() === selectedCategory.toLowerCase() ||
         (c.slug || '').toLowerCase() === selectedCategory.toLowerCase() ||
         (c.link_url || '').includes(encodeURIComponent(selectedCategory)) ||
@@ -301,50 +309,51 @@ export default function ShopPage({ mode = 'all' }) {
         return false;
       }
     };
+    const wrapUrl = (url) => ({ url, desktop_image: url, mobile_image: url, alt_text: '', focal_point: 'center' });
 
     if (showcaseKeyParam === 'recent') {
       if (hasJsonArray(settings.recent_banners_json)) {
-        return extractActiveBannerUrls(settings.recent_banners_json);
+        return extractActiveBannerItems(settings.recent_banners_json, 8);
       }
       return [];
     } else if (showcaseKeyParam === 'look') {
       const looks = parseJsonList(settings.shop_the_look_json, DEFAULT_SHOP_THE_LOOK);
       const item = looks[Number(showcaseIdxParam)] || looks.find((x) => String(x.id) === showcaseIdxParam);
       if (hasJsonArray(item?.banner_images_json)) {
-        return extractActiveBannerUrls(item?.banner_images_json);
+        return extractActiveBannerItems(item?.banner_images_json, 8);
       }
       return [];
     } else if (showcaseKeyParam === 'gallery') {
       const gallery = parseJsonList(settings.customer_gallery_json, DEFAULT_CUSTOMER_GALLERY);
       const item = gallery[Number(showcaseIdxParam)] || gallery.find((x) => String(x.id) === showcaseIdxParam);
       if (hasJsonArray(item?.banner_images_json)) {
-        return extractActiveBannerUrls(item?.banner_images_json);
+        return extractActiveBannerItems(item?.banner_images_json, 8);
       }
       return [];
     }
 
     if (activeCollectionObj) {
       if (hasJsonArray(activeCollectionObj.banner_images_json)) {
-        return extractActiveBannerUrls(activeCollectionObj.banner_images_json);
+        return extractActiveBannerItems(activeCollectionObj.banner_images_json, 8);
       }
-      return activeCollectionObj.banner_image_url ? [activeCollectionObj.banner_image_url] : [];
+      return activeCollectionObj.banner_image_url ? [wrapUrl(activeCollectionObj.banner_image_url)] : [];
     }
 
     if (activeCategoryObj) {
       if (hasJsonArray(activeCategoryObj.banner_images_json)) {
-        return extractActiveBannerUrls(activeCategoryObj.banner_images_json);
+        return extractActiveBannerItems(activeCategoryObj.banner_images_json, 8);
       }
-      return activeCategoryObj.banner_image_url ? [activeCategoryObj.banner_image_url] : [];
+      return activeCategoryObj.banner_image_url ? [wrapUrl(activeCategoryObj.banner_image_url)] : [];
     }
 
     if (selectedCategory || selectedCollection) {
       return [];
     }
 
-    if (offerBannerImg) return [offerBannerImg];
-    if (isOfferLanding) return ['/assets/theme/mega-sale-banner.png'];
-    if (mode === 'new-arrivals') return ['/assets/banners/home-new-arrivals-wide.jpg'];
-    if (mode === 'best-sellers') return ['/assets/banners/col-vibe-tribe.jpg'];
+    if (offerBannerImg) return [wrapUrl(offerBannerImg)];
+    if (isOfferLanding) return [wrapUrl('/assets/theme/mega-sale-banner.png')];
+    if (mode === 'new-arrivals') return [wrapUrl('/assets/banners/home-new-arrivals-wide.jpg')];
+    if (mode === 'best-sellers') return [wrapUrl('/assets/banners/col-vibe-tribe.jpg')];
     return [];
   }, [
     activeCollectionObj,
@@ -388,7 +397,9 @@ export default function ShopPage({ mode = 'all' }) {
     return () => clearInterval(t);
   }, [bannerSlides.length, bannerHovered]);
 
-  const bannerImage = bannerSlides[bannerIdx] || bannerSlides[0];
+  const activeBannerSlide = bannerSlides[bannerIdx] || bannerSlides[0];
+  const bannerImage = activeBannerSlide?.desktop_image || activeBannerSlide?.url || '';
+  const bannerMobileImage = activeBannerSlide?.mobile_image || bannerImage;
 
   const pageTitle = isOfferLanding
     ? offerTitle || (isOnSaleOnly ? 'SPECIAL DISCOUNT OFFERS' : 'SALE OFFER PICKS')
@@ -410,9 +421,9 @@ export default function ShopPage({ mode = 'all' }) {
     ? 'Selected MOWS offer products with exclusive deals across categories.'
     : activeCollectionObj
     ? activeCollectionObj.description || activeCollectionObj.tagline
-    : activeCategoryObj?.tagline || 'Modern Korean-inspired kidswear crafted for everyday comfort (Ages 4–15).';
+    : activeCategoryObj?.tagline || 'Modern Korean-inspired kidswear crafted for everyday comfort (Ages 4–16).';
 
-  const activeAttrCount = [selectedSub, selectedSize, selectedColor, selectedFit, selectedSleeve, selectedNeck, minPrice || maxPrice, search].filter(Boolean).length;
+  const activeAttrCount = [selectedSub, selectedSize, selectedAgeGroup, inStockOnly, selectedColor, selectedFit, selectedSleeve, selectedNeck, minPrice || maxPrice, search].filter(Boolean).length;
 
   const currentPriceKey = `${minPrice}|${maxPrice}`;
 
@@ -526,7 +537,7 @@ export default function ShopPage({ mode = 'all' }) {
           </button>
           {(facets.categories.length
             ? facets.categories
-            : ['Oversized T-Shirts', 'Graphic T-Shirts', 'Cargo Pants', 'Shorts', 'Co-ordinated Sets', 'Hoodies']
+            : ['Oversized T-Shirts', 'Graphic T-Shirts', 'Cargo Pants', 'Shorts', 'Co-ords & Sets', 'Hoodies & Sweatshirts']
           ).map((cat) => (
             <button
               key={cat}
@@ -629,10 +640,24 @@ export default function ShopPage({ mode = 'all' }) {
           <div className="relative overflow-hidden sm:rounded-2xl sm:border sm:border-[#09226C]/10 bg-[#FFF9EB] flex items-center justify-center">
             <img
               src={bannerImage}
-              alt={pageTitle}
-              className={`relative z-10 w-full aspect-[4/3] sm:aspect-[8/3] object-cover object-center mx-auto block transition-transform duration-700 ease-out ${
-                bannerHovered ? 'scale-[1.03]' : 'scale-100'
+              alt={activeBannerSlide?.alt_text || pageTitle}
+              style={{ objectPosition: activeBannerSlide?.focal_point || 'center' }}
+              className={`hidden sm:block relative z-10 w-full aspect-[8/3] object-cover mx-auto transition-transform duration-700 ease-out ${
+                bannerHovered ? 'scale-[1.02]' : 'scale-100'
               }`}
+              onError={(e) => {
+                e.currentTarget.src = '/assets/theme/brush-frame-doodles.png';
+              }}
+            />
+            <img
+              src={bannerMobileImage}
+              alt={activeBannerSlide?.alt_text || pageTitle}
+              style={{ objectPosition: activeBannerSlide?.focal_point || 'center' }}
+              className={`sm:hidden relative z-10 w-full ${
+                activeBannerSlide?.mobile_image && activeBannerSlide.mobile_image !== bannerImage
+                  ? 'aspect-[4/5]'
+                  : 'aspect-[4/3]'
+              } object-cover mx-auto block`}
               onError={(e) => {
                 e.currentTarget.src = '/assets/theme/brush-frame-doodles.png';
               }}
@@ -644,19 +669,19 @@ export default function ShopPage({ mode = 'all' }) {
                   type="button"
                   onClick={() => setBannerIdx((prev) => (prev - 1 + bannerSlides.length) % bannerSlides.length)}
                   aria-label="Previous category banner"
-                  className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center cursor-pointer"
+                  className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setBannerIdx((prev) => (prev + 1) % bannerSlides.length)}
                   aria-label="Next category banner"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md flex items-center justify-center cursor-pointer"
+                  className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/85 hover:bg-[#FEB50D] text-[#09226C] shadow-md items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
                 >
-                  <ChevronRight className="w-5 h-5" />
+                  <ChevronRight className="w-4 h-4" />
                 </button>
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-white/85 px-3 py-1 rounded-full shadow-xs">
+                <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-white/85 px-3 py-1 rounded-full shadow-xs">
                   {bannerSlides.map((_, idx) => (
                     <button
                       key={idx}
@@ -736,10 +761,17 @@ export default function ShopPage({ mode = 'all' }) {
                   )
                   .map((p) => p.primary_image);
                 return (
-                  <button
+                  <div
                     key={sc.title}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => updateFilter('sub', isActiveSub ? '' : sc.sub)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        updateFilter('sub', isActiveSub ? '' : sc.sub);
+                      }
+                    }}
                     onMouseEnter={() => setHoveredSubCard(sc.title)}
                     onMouseLeave={() => setHoveredSubCard(null)}
                     style={{ backgroundColor: sc.bg }}
@@ -760,7 +792,7 @@ export default function ShopPage({ mode = 'all' }) {
                       <p className="font-display text-xl text-[#09226C] leading-none">{sc.title}</p>
                       <p className="font-nav text-[11px] text-[#09226C]/65 mt-0.5">{sc.subtitle}</p>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -835,6 +867,33 @@ export default function ShopPage({ mode = 'all' }) {
             ))}
           </select>
 
+          {/* Age Group Filter */}
+          <select
+            value={selectedAgeGroup}
+            onChange={(e) => updateFilter('age_group', e.target.value)}
+            aria-label="Filter by Age Group"
+            className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
+              selectedAgeGroup ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
+            }`}
+          >
+            <option value="">Age: 4–16Y</option>
+            <option value="4-6y">4–6 Years</option>
+            <option value="7-9y">7–9 Years</option>
+            <option value="10-12y">10–12 Years</option>
+            <option value="13-16y">13–16 Years</option>
+          </select>
+
+          {/* In Stock Toggle */}
+          <button
+            type="button"
+            onClick={() => updateFilter('in_stock', inStockOnly ? '' : '1')}
+            className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
+              inStockOnly ? 'bg-[#09226C] text-white border-[#09226C]' : 'bg-white border-[#09226C]/20 text-[#09226C]'
+            }`}
+          >
+            In Stock Only
+          </button>
+
           {/* Size Filter */}
           <select
             value={selectedSize}
@@ -845,7 +904,7 @@ export default function ShopPage({ mode = 'all' }) {
             }`}
           >
             <option value="">Size: All Ages</option>
-            {(facets.sizes.length ? facets.sizes : ['4-5Y', '6-7Y', '8-9Y', '10-11Y', '12-13Y', '14-15Y']).map((sz) => (
+            {(facets.sizes.length ? facets.sizes : ['4-5Y', '6-7Y', '8-9Y', '10-11Y', '12-13Y', '14-15Y', '15-16Y']).map((sz) => (
               <option key={sz} value={sz}>{sz}</option>
             ))}
           </select>

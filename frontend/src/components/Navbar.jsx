@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import MowsLogo from './MowsLogo';
+import { resolveCategoryLink } from '../lib/fallbackData';
 
 export default function Navbar() {
   const { settings, collections, categories, cartCount, wishlistCount, setCartOpen, user } = useStore();
@@ -154,7 +155,7 @@ export default function Navbar() {
                         {categories.map((cat) => (
                           <Link
                             key={cat.slug}
-                            to={cat.link_url || `/shop?category=${encodeURIComponent(cat.name)}`}
+                            to={resolveCategoryLink(cat)}
                             className="group/item flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-[#FFF4D6] transition-colors"
                           >
                             <img

@@ -87,7 +87,7 @@ export default function AboutPage() {
         <div className="bg-[#09226C] text-white rounded-3xl p-8 space-y-3 shadow-xs">
           <h2 className="font-display text-2xl sm:text-3xl text-[#FEB50D]">Our Mission</h2>
           <p className="text-sm sm:text-base text-white/90 leading-relaxed">
-            To create stylish, comfortable and expressive everyday clothing for children aged 4–15 — designed for movement, play, discovery and confidence.
+            To create stylish, comfortable and expressive everyday clothing for boys aged 4–16 — designed for movement, play, discovery and confidence.
           </p>
         </div>
         <div className="bg-[#FEB50D] text-[#09226C] rounded-3xl p-8 space-y-3 shadow-xs">

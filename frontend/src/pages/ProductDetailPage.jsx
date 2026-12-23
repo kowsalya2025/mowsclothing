@@ -1,6 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Check, Heart, MapPin, Minus, Plus, RefreshCw, Ruler, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  MapPin,
+  Minus,
+  Plus,
+  RefreshCw,
+  Ruler,
+  ShieldCheck,
+  ShoppingBag,
+  Truck,
+  X,
+  ZoomIn,
+} from 'lucide-react';
 import { apiRequest, formatINR } from '../lib/api';
 import { FALLBACK_PRODUCTS } from '../lib/fallbackData';
 import { useStore } from '../context/StoreContext';
@@ -26,6 +41,11 @@ export default function ProductDetailPage() {
   const [pincode, setPincode] = useState('');
   const [pinStatus, setPinStatus] = useState(null);
   const [activeTab, setActiveTab] = useState('details');
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const touchStartXRef = useRef(null);
+
+  const imageCount = product?.images?.length || 1;
 
   useEffect(() => {
     let active = true;
@@ -33,30 +53,44 @@ export default function ProductDetailPage() {
     setActiveImage(0);
     setPinStatus(null);
     setActiveTab('details');
+    setZoomOpen(false);
+    setLoadError('');
 
     apiRequest(`/products/${slug}`)
       .then((data) => {
         if (!active) return;
-        setProduct(data.product);
+        const p = data?.product || null;
+        if (!p) {
+          setProduct(null);
+          return;
+        }
+        setProduct(p);
         setRelated(data.related || []);
         setAlsoLiked(data.also_liked || []);
-        const firstVar = data.product?.variants?.[0];
+        const variantsList = p.variants || [];
+        const firstVar = variantsList.find((v) => Number(v.stock_qty) > 0) || variantsList[0];
         if (firstVar) {
           setSelectedColor(firstVar.color_name);
           setSelectedSize(firstVar.size);
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return;
-        const found = FALLBACK_PRODUCTS.find((p) => p.slug === slug) || FALLBACK_PRODUCTS[0];
-        setProduct(found);
-        const rel = FALLBACK_PRODUCTS.filter((p) => p.slug !== found.slug && p.category === found.category).slice(0, 4);
-        const relIds = new Set(rel.map((r) => r.id));
-        setRelated(rel);
-        setAlsoLiked(FALLBACK_PRODUCTS.filter((p) => p.id !== found.id && !relIds.has(p.id)).slice(0, 5));
-        if (found?.variants?.[0]) {
-          setSelectedColor(found.variants[0].color_name);
-          setSelectedSize(found.variants[0].size);
+        console.error('[ProductDetailPage] Failed to load product:', slug, err);
+        setLoadError(err?.message || 'Unable to load product.');
+        const found = FALLBACK_PRODUCTS.find((p) => p.slug === slug);
+        if (found) {
+          setProduct(found);
+          const rel = FALLBACK_PRODUCTS.filter((p) => p.slug !== found.slug && p.category === found.category).slice(0, 4);
+          const relIds = new Set(rel.map((r) => r.id));
+          setRelated(rel);
+          setAlsoLiked(FALLBACK_PRODUCTS.filter((p) => p.id !== found.id && !relIds.has(p.id)).slice(0, 5));
+          if (found?.variants?.[0]) {
+            setSelectedColor(found.variants[0].color_name);
+            setSelectedSize(found.variants[0].size);
+          }
+        } else {
+          setProduct(null);
         }
       })
       .finally(() => active && setLoading(false));
@@ -66,10 +100,34 @@ export default function ProductDetailPage() {
     };
   }, [slug]);
 
+  useEffect(() => {
+    if (!galleryHovered || imageCount <= 1) return undefined;
+    let repeatTimer = null;
+    const firstTimer = setTimeout(() => {
+      setActiveImage((prev) => (prev + 1) % imageCount);
+      repeatTimer = setInterval(() => {
+        setActiveImage((prev) => (prev + 1) % imageCount);
+      }, 1500);
+    }, 400);
+    return () => {
+      clearTimeout(firstTimer);
+      if (repeatTimer) clearInterval(repeatTimer);
+    };
+  }, [galleryHovered, imageCount]);
+
   if (loading) {
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
-        <div className="h-96 rounded-3xl bg-white animate-pulse" />
+        <div className="grid lg:grid-cols-12 gap-8 bg-white rounded-3xl p-6 sm:p-8 border border-[#09226C]/10">
+          <div className="lg:col-span-6 aspect-square rounded-2xl bg-[#FFF9EB] animate-pulse" />
+          <div className="lg:col-span-6 space-y-4 py-4">
+            <div className="h-5 w-36 rounded-full bg-[#FFF9EB] animate-pulse" />
+            <div className="h-9 w-3/4 rounded-xl bg-[#FFF9EB] animate-pulse" />
+            <div className="h-8 w-40 rounded-xl bg-[#FFF9EB] animate-pulse" />
+            <div className="h-24 w-full rounded-2xl bg-[#FFF9EB] animate-pulse" />
+            <div className="h-12 w-full rounded-full bg-[#FFF9EB] animate-pulse" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -77,10 +135,15 @@ export default function ProductDetailPage() {
   if (!product) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4">
-        <h1 className="font-display text-3xl font-bold">Product Not Found</h1>
-        <Link to="/shop" className="inline-block px-6 py-3 rounded-full bg-[#FEB50D] font-bold text-sm">
-          Back to Shop
-        </Link>
+        <div className="bg-white rounded-3xl border border-[#09226C]/10 p-8 sm:p-12 space-y-4 shadow-xs">
+          <h1 className="font-display text-3xl text-[#09226C]">Product Not Found</h1>
+          <p className="text-sm text-[#09226C]/70">
+            {loadError || 'This outfit may have sold out or moved to a new link.'}
+          </p>
+          <Link to="/shop" className="inline-block px-6 py-3 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-sm">
+            Back to Shop
+          </Link>
+        </div>
       </div>
     );
   }
@@ -108,25 +171,13 @@ export default function ProductDetailPage() {
     product.compare_at_price && product.compare_at_price > effectivePrice
       ? Math.round(((product.compare_at_price - effectivePrice) / product.compare_at_price) * 100)
       : 0;
-  const inStock = activeVariant ? activeVariant.stock_qty > 0 : product.total_stock > 0;
+  const inStock = activeVariant ? Number(activeVariant.stock_qty) > 0 : Number(product.total_stock) > 0;
   const images = product.images?.length
     ? product.images
     : [{ image_url: product.primary_image || '/assets/products/mini-rebels-tee.jpg', alt_text: product.name }];
-
-  useEffect(() => {
-    if (!galleryHovered || images.length <= 1) return undefined;
-    let repeatTimer = null;
-    const firstTimer = setTimeout(() => {
-      setActiveImage((prev) => (prev + 1) % images.length);
-      repeatTimer = setInterval(() => {
-        setActiveImage((prev) => (prev + 1) % images.length);
-      }, 1500);
-    }, 400);
-    return () => {
-      clearTimeout(firstTimer);
-      if (repeatTimer) clearInterval(repeatTimer);
-    };
-  }, [galleryHovered, images.length]);
+  const hasDistinctVariantPrices = new Set(
+    variants.map((v) => Number(v.price_override ?? product.price))
+  ).size > 1;
 
   const handleAdd = (buyNow = false) => {
     if (!activeVariant) return;
@@ -169,7 +220,7 @@ export default function ProductDetailPage() {
         title={`${product.name} — MOWS Kids Clothing`}
         description={
           product.short_description ||
-          `${product.name} from MOWS Kids Clothing. ${product.fabric_composition || 'Soft cotton'} boys wear for ages ${product.age_range || '4–15 years'}.`
+          `${product.name} from MOWS Kids Clothing. ${product.fabric_composition || 'Soft cotton'} boys wear for ages ${product.age_range || '4–16 years'}.`
         }
         canonicalPath={`/product/${product.slug}`}
         image={images[0]?.image_url || '/assets/hero-mows-banner.jpg'}
@@ -239,18 +290,37 @@ export default function ProductDetailPage() {
           <div
             onMouseEnter={() => setGalleryHovered(true)}
             onMouseLeave={() => setGalleryHovered(false)}
-            className="flex-1 aspect-square rounded-3xl bg-[#FFF9EB] border border-[#09226C]/10 flex items-center justify-center p-3 overflow-hidden relative group"
+            onTouchStart={(e) => {
+              touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              if (touchStartXRef.current === null || images.length <= 1) return;
+              const delta = (e.changedTouches?.[0]?.clientX ?? touchStartXRef.current) - touchStartXRef.current;
+              touchStartXRef.current = null;
+              if (Math.abs(delta) < 35) return;
+              if (delta < 0) setActiveImage((prev) => (prev + 1) % images.length);
+              else setActiveImage((prev) => (prev - 1 + images.length) % images.length);
+            }}
+            className="flex-1 aspect-[4/5] sm:aspect-square rounded-3xl bg-[#FFF9EB] border border-[#09226C]/10 flex items-center justify-center p-2.5 sm:p-3 overflow-hidden relative group"
           >
-            <MowsYellowCrown className="w-9 h-8 absolute top-3 right-4 z-10" />
-            <div className="relative w-full h-full rounded-2xl overflow-hidden">
+            <MowsYellowCrown className="w-8 h-7 absolute top-3 left-3 z-10 pointer-events-none" />
+            <button
+              type="button"
+              onClick={() => setZoomOpen(true)}
+              aria-label="Zoom product photo"
+              className="absolute top-3 right-3 z-20 w-9 h-9 rounded-full bg-white/90 text-[#09226C] border border-[#09226C]/15 shadow-xs flex items-center justify-center hover:bg-[#FEB50D] transition cursor-pointer"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+            <div className="relative w-full h-full rounded-2xl overflow-hidden cursor-zoom-in" onClick={() => setZoomOpen(true)}>
               {images.map((img, idx) => (
                 <img
                   key={`${img.image_url}-${idx}`}
                   src={img.image_url || '/assets/products/mini-rebels-tee.jpg'}
                   alt={img.alt_text || product.name}
-                  className={`absolute inset-0 w-full h-full object-cover object-top rounded-2xl transition-all duration-700 ease-out ${
+                  className={`absolute inset-0 w-full h-full object-cover object-top rounded-2xl transition-all duration-500 ease-out ${
                     idx === activeImage
-                      ? `opacity-100 z-[1] ${galleryHovered ? 'scale-[1.06]' : 'scale-100'}`
+                      ? `opacity-100 z-[1] ${galleryHovered ? 'scale-[1.05]' : 'scale-100'}`
                       : 'opacity-0 z-0 scale-100 pointer-events-none'
                   }`}
                   onError={(e) => {
@@ -259,6 +329,48 @@ export default function ProductDetailPage() {
                 />
               ))}
             </div>
+            {images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveImage((prev) => (prev - 1 + images.length) % images.length);
+                  }}
+                  aria-label="Previous product photo"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 text-[#09226C] shadow-sm flex items-center justify-center hover:bg-[#FEB50D] cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveImage((prev) => (prev + 1) % images.length);
+                  }}
+                  aria-label="Next product photo"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-white/90 text-[#09226C] shadow-sm flex items-center justify-center hover:bg-[#FEB50D] cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-white/90 px-3 py-1 rounded-full shadow-xs">
+                  {images.map((_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveImage(i);
+                      }}
+                      aria-label={`View image ${i + 1}`}
+                      className={`h-2 rounded-full transition-all cursor-pointer ${
+                        activeImage === i ? 'w-5 bg-[#09226C]' : 'w-2 bg-[#09226C]/30'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
 
@@ -339,14 +451,15 @@ export default function ProductDetailPage() {
             <div className="flex flex-wrap gap-2">
               {availableSizes.map((sz) => {
                 const match = variants.find((v) => v.color_name === selectedColor && v.size === sz);
-                const disabled = match && match.stock_qty <= 0;
+                const disabled = match && Number(match.stock_qty) <= 0;
+                const varPrice = match?.price_override ?? product.price;
                 return (
                   <button
                     key={sz}
                     type="button"
                     disabled={disabled}
                     onClick={() => setSelectedSize(sz)}
-                    className={`px-4 py-2 rounded-full text-xs font-bold border transition cursor-pointer ${
+                    className={`px-3.5 py-2 rounded-2xl text-xs font-bold border transition cursor-pointer inline-flex items-center gap-1.5 ${
                       selectedSize === sz
                         ? 'bg-[#09226C] text-white border-[#09226C]'
                         : disabled
@@ -354,7 +467,12 @@ export default function ProductDetailPage() {
                         : 'bg-white text-[#09226C] border-[#09226C]/25 hover:border-[#09226C]'
                     }`}
                   >
-                    {sz}
+                    <span>{sz}</span>
+                    {hasDistinctVariantPrices && !disabled && (
+                      <span className={`text-[10px] font-semibold ${selectedSize === sz ? 'text-[#FEB50D]' : 'text-[#09226C]/65'}`}>
+                        {formatINR(varPrice)}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -530,7 +648,7 @@ export default function ProductDetailPage() {
         {activeTab === 'size' && (
           <div className="space-y-3 text-xs sm:text-sm text-[#09226C]/80">
             <p>
-              Sizes follow relaxed Korean streetwear proportions for ages 4–15 years. Check full garment chest, length, and waist measurements before ordering.
+              Sizes follow relaxed Korean streetwear proportions for boys aged 4–16 years. Check full garment chest, length, and waist measurements before ordering.
             </p>
             <Link to="/size-guide" className="inline-block px-5 py-2 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs">
               Open Full Size Guide →
@@ -577,7 +695,7 @@ export default function ProductDetailPage() {
 
       {/* Complete the Look / Related Products */}
       {related.length > 0 && (
-        <section className="mt-12">
+        <section className="mt-12 pb-16 lg:pb-0">
           <h2 className="font-display text-3xl text-[#09226C] mb-6">MORE IN THIS VIBE</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 sm:gap-5">
             {related.map((item) => (
@@ -585,6 +703,74 @@ export default function ProductDetailPage() {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Sticky Mobile Add-to-Cart + Buy Now Bar */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#09226C]/15 px-3 py-2.5 shadow-xl flex items-center gap-2">
+        <div className="min-w-0 pr-1">
+          <p className="font-extrabold text-sm text-[#09226C] leading-none">{formatINR(effectivePrice)}</p>
+          <p className="text-[10px] font-semibold text-[#09226C]/65 truncate mt-0.5">{selectedSize || 'Select Size'}</p>
+        </div>
+        <button
+          type="button"
+          disabled={!inStock}
+          onClick={() => handleAdd(false)}
+          className="flex-1 py-2.5 px-3 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+        >
+          <ShoppingBag className="w-3.5 h-3.5" /> Add to Cart
+        </button>
+        <button
+          type="button"
+          disabled={!inStock}
+          onClick={() => handleAdd(true)}
+          className="py-2.5 px-4 rounded-full bg-[#09226C] text-white font-bold text-xs disabled:opacity-50 cursor-pointer"
+        >
+          Buy Now
+        </button>
+      </div>
+
+      {/* Lightbox Image Zoom Modal */}
+      {zoomOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setZoomOpen(false)}
+        >
+          <button
+            type="button"
+            onClick={() => setZoomOpen(false)}
+            aria-label="Close zoom preview"
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white text-[#09226C] flex items-center justify-center shadow-lg cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <div className="max-w-3xl w-full max-h-[85vh] flex items-center justify-center relative" onClick={(e) => e.stopPropagation()}>
+            <img
+              src={images[activeImage]?.image_url || '/assets/products/mini-rebels-tee.jpg'}
+              alt={images[activeImage]?.alt_text || product.name}
+              className="max-h-[82vh] w-auto max-w-full rounded-2xl object-contain bg-[#FFF9EB]"
+            />
+            {images.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveImage((prev) => (prev - 1 + images.length) % images.length)}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 text-[#09226C] flex items-center justify-center shadow-md cursor-pointer"
+                  aria-label="Previous image"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveImage((prev) => (prev + 1) % images.length)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 text-[#09226C] flex items-center justify-center shadow-md cursor-pointer"
+                  aria-label="Next image"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

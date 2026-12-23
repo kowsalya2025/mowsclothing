@@ -150,11 +150,30 @@ router.post('/auth/login', async (req, res) => {
 
     const email = cleanString(req.body.email, 180).toLowerCase();
     const password = String(req.body.password || '');
+    const clientIp = cleanString(req.headers['x-forwarded-for'] || req.ip || 'unknown', 64);
+    const attemptKey = `${email}::${clientIp}`;
+    const lockWindowMs = 10 * 60 * 1000;
+
+    const lockRec = await db.collection('login_attempts').findOne({ key: attemptKey });
+    if (lockRec && Number(lockRec.count || 0) >= 5 && Date.now() - Number(lockRec.last_at || 0) < lockWindowMs) {
+      const waitMins = Math.max(1, Math.ceil((lockWindowMs - (Date.now() - Number(lockRec.last_at))) / 60000));
+      return sendError(res, `Too many failed login attempts. Try again in ${waitMins} minute(s) or use Forgot Password.`, 429);
+    }
 
     const row = await db.collection('users').findOne({ email });
     if (!row || !(await sanitizePasswordVerify(password, row.password_hash))) {
+      await db.collection('login_attempts').updateOne(
+        { key: attemptKey },
+        {
+          $set: { key: attemptKey, last_at: Date.now() },
+          $inc: { count: 1 },
+        },
+        { upsert: true }
+      );
       return sendError(res, 'Invalid email or password.', 401);
     }
+
+    await db.collection('login_attempts').deleteOne({ key: attemptKey });
 
     const user = {
       id: Number(row.id),
@@ -246,6 +265,88 @@ router.post('/auth/change-password', requireUser, async (req, res) => {
       user: updatedUser,
       token,
     });
+  } catch (err) {
+    return sendError(res, err.message, err.statusCode || 500);
+  }
+});
+
+router.post('/auth/forgot-password', async (req, res) => {
+  try {
+    const db = await getDb();
+    const config = getConfig();
+    requireFields(req.body, ['email']);
+    const email = cleanString(req.body.email, 180).toLowerCase();
+    if (!isValidEmail(email)) return sendError(res, 'Please enter a valid email address.', 422);
+
+    const row = await db.collection('users').findOne({ email });
+    if (!row) {
+      return sendSuccess(res, { sent: true, message: 'If that email exists, a reset OTP has been sent.' });
+    }
+
+    const otp = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    const otpHash = await bcrypt.hash(otp, 10);
+    await db.collection('email_otps').deleteMany({ email, purpose: 'reset' });
+    await db.collection('email_otps').insertOne({
+      id: await nextId(db, 'email_otps'),
+      email,
+      otp_hash: otpHash,
+      purpose: 'reset',
+      attempts: 0,
+      expires_at: new Date(Date.now() + 10 * 60 * 1000),
+      created_at: new Date(),
+    });
+
+    const mailResult = await sendOtpEmail(email, row.name || 'MOWS User', otp);
+    const isLocal = config.env === 'local';
+    if (!mailResult.sent && !isLocal) {
+      return sendError(res, 'Email service not configured for password resets.', 500);
+    }
+
+    const resp = {
+      sent: true,
+      expires_in_minutes: 10,
+      message: `Password reset OTP sent to ${email}.`,
+    };
+    if (isLocal && !mailResult.sent) resp.dev_otp = otp;
+    return sendSuccess(res, resp);
+  } catch (err) {
+    return sendError(res, err.message, err.statusCode || 500);
+  }
+});
+
+router.post('/auth/reset-password', async (req, res) => {
+  try {
+    const db = await getDb();
+    requireFields(req.body, ['email', 'otp', 'new_password']);
+    const email = cleanString(req.body.email, 180).toLowerCase();
+    const otp = String(req.body.otp || '').replace(/\D/g, '');
+    const newPass = String(req.body.new_password || '');
+
+    if (!isValidEmail(email)) return sendError(res, 'Invalid email address.', 422);
+    if (otp.length !== 6) return sendError(res, 'Enter the 6-digit OTP sent to your email.', 422);
+    if (newPass.length < 8) return sendError(res, 'New password must be at least 8 characters.', 422);
+
+    const otpRow = await db.collection('email_otps').findOne({ email, purpose: 'reset' }, { sort: { id: -1 } });
+    if (!otpRow) return sendError(res, 'No password reset OTP found. Request a new one.', 422);
+    if (new Date(otpRow.expires_at).getTime() < Date.now()) {
+      return sendError(res, 'Reset OTP expired. Please request a new one.', 422);
+    }
+    if (Number(otpRow.attempts || 0) >= 5) {
+      return sendError(res, 'Too many wrong attempts. Request a new reset OTP.', 429);
+    }
+
+    const matched = await sanitizePasswordVerify(otp, otpRow.otp_hash);
+    if (!matched) {
+      await db.collection('email_otps').updateOne({ _id: otpRow._id }, { $inc: { attempts: 1 } });
+      return sendError(res, 'Invalid reset OTP.', 422);
+    }
+
+    const newHash = await bcrypt.hash(newPass, 10);
+    await db.collection('email_otps').deleteMany({ email, purpose: 'reset' });
+    await db.collection('login_attempts').deleteMany({ key: new RegExp(`^${email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}::`) });
+    await db.collection('users').updateOne({ email }, { $set: { password_hash: newHash } });
+
+    return sendSuccess(res, { reset: true, message: 'Password updated cleanly! Please sign in now.' });
   } catch (err) {
     return sendError(res, err.message, err.statusCode || 500);
   }

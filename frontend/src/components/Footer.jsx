@@ -137,7 +137,7 @@ export default function Footer() {
               <MowsLogo variant="light" logoUrl={settings.logo_url} animated className="h-18 sm:h-20" />
             </Link>
             <p className="text-xs text-white/75 leading-relaxed text-center sm:text-left max-w-[230px]">
-              Modern Korean-inspired kidswear with playful Indian styling for ages 4–15.
+              Modern Korean-inspired kidswear with playful Indian styling for boys aged 4–16.
             </p>
             <div className="flex flex-col gap-1.5 text-xs font-nav text-[#FFF9EB]/90">
               {settings.support_email && (

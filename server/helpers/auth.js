@@ -82,13 +82,41 @@ function requireUser(req, res, next) {
   return next();
 }
 
+const ADMIN_ROLES = new Set(['admin', 'owner', 'staff']);
+const OWNER_ROLES = new Set(['admin', 'owner']);
+
 function requireAdmin(req, res, next) {
   const user = currentUser(req);
-  if (!user || user.role !== 'admin') {
+  if (!user || !ADMIN_ROLES.has(String(user.role || '').toLowerCase())) {
     return sendError(res, 'Admin authentication required.', 403);
   }
   req.authUser = user;
   return next();
+}
+
+function requireOwner(req, res, next) {
+  const user = currentUser(req);
+  if (!user || !OWNER_ROLES.has(String(user.role || '').toLowerCase())) {
+    return sendError(res, 'Owner-level access required for security and site settings.', 403);
+  }
+  req.authUser = user;
+  return next();
+}
+
+async function logAudit(db, authUser, action, target, details = '') {
+  try {
+    await db.collection('audit_logs').insertOne({
+      actor_id: Number(authUser?.sub || 0),
+      actor_email: String(authUser?.email || 'system'),
+      actor_role: String(authUser?.role || 'admin'),
+      action: cleanString(action, 80),
+      target: cleanString(target, 160),
+      details: cleanString(details, 300),
+      created_at: new Date().toISOString(),
+    });
+  } catch {
+    // Non-fatal audit write failure should never block store operations
+  }
 }
 
 module.exports = {
@@ -103,4 +131,6 @@ module.exports = {
   currentUser,
   requireUser,
   requireAdmin,
+  requireOwner,
+  logAudit,
 };

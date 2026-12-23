@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const express = require('express');
+const Razorpay = require('razorpay');
 const { getDb, nextId, getConfig } = require('../db');
 const {
   cleanString,
@@ -50,26 +51,150 @@ async function evaluateCoupon(db, code, subtotal) {
   };
 }
 
-async function createRazorpayOrder(config, totalAmount, receipt) {
-  const authHeader = 'Basic ' + Buffer.from(`${config.razorpay.keyId}:${config.razorpay.keySecret}`).toString('base64');
-  const r = await fetch('https://api.razorpay.com/v1/orders', {
-    method: 'POST',
-    headers: {
-      Authorization: authHeader,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      amount: Math.round(totalAmount * 100),
-      currency: 'INR',
-      receipt,
-    }),
-  });
-  const data = await r.json();
-  if (!r.ok || !data?.id) {
-    throw new Error('Unable to initiate Razorpay payment.');
+function getRazorpayClient(config) {
+  const { keyId, keySecret } = config?.razorpay || {};
+  if (!keyId || !keySecret) {
+    const err = new Error('Razorpay API credentials are not configured.');
+    err.statusCode = 401;
+    throw err;
   }
-  return data.id;
+  return new Razorpay({ key_id: keyId, key_secret: keySecret });
 }
+
+async function createRazorpayOrder(config, totalAmountOrOpts, receiptArg) {
+  const isOptsObject = typeof totalAmountOrOpts === 'object' && totalAmountOrOpts !== null;
+  const amountPaise = isOptsObject
+    ? Math.round(Number(totalAmountOrOpts.amountPaise))
+    : Math.round(Number(totalAmountOrOpts) * 100);
+  const currency = cleanString((isOptsObject ? totalAmountOrOpts.currency : 'INR') || 'INR', 10).toUpperCase();
+  const receipt = cleanString((isOptsObject ? totalAmountOrOpts.receipt : receiptArg) || `rcpt_${Date.now()}`, 40);
+
+  if (!Number.isFinite(amountPaise) || amountPaise < 100) {
+    const err = new Error('Amount must be at least 100 paise (₹1.00).');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const rzp = getRazorpayClient(config);
+  try {
+    const order = await rzp.orders.create({ amount: amountPaise, currency, receipt });
+    if (!order?.id) {
+      const err = new Error('Unable to initiate Razorpay payment.');
+      err.statusCode = 500;
+      throw err;
+    }
+    return isOptsObject ? order : order.id;
+  } catch (err) {
+    if (err.statusCode === 400 || err.statusCode === 401) throw err;
+    const upstreamStatus = Number(err?.statusCode || err?.error?.statusCode || 0);
+    const wrapped = new Error(err?.error?.description || err?.message || 'Unable to initiate Razorpay payment.');
+    wrapped.statusCode = upstreamStatus === 401 ? 401 : 500;
+    throw wrapped;
+  }
+}
+
+function isValidRazorpaySignature({ razorpayOrderId, razorpayPaymentId, razorpaySignature, keySecret }) {
+  if (!keySecret) {
+    const err = new Error('Razorpay secret key is not configured.');
+    err.statusCode = 401;
+    throw err;
+  }
+  const expected = crypto
+    .createHmac('sha256', keySecret)
+    .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+    .digest('hex');
+  const provided = String(razorpaySignature || '');
+  return (
+    expected.length === provided.length &&
+    crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(provided))
+  );
+}
+
+async function handleVerifyPayment(req, res) {
+  try {
+    const config = getConfig();
+    const razorpayOrderId = cleanString(req.body?.razorpay_order_id || '', 100);
+    const razorpayPaymentId = cleanString(req.body?.razorpay_payment_id || '', 100);
+    const razorpaySignature = cleanString(req.body?.razorpay_signature || '', 200);
+    const orderNumber = cleanString(req.body?.order_number || '', 60);
+
+    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+      return sendError(
+        res,
+        'Missing required payment verification fields (razorpay_order_id, razorpay_payment_id, razorpay_signature).',
+        400
+      );
+    }
+
+    const valid = isValidRazorpaySignature({
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature,
+      keySecret: config.razorpay.keySecret,
+    });
+    if (!valid) {
+      return sendError(res, 'Payment signature verification failed.', 400);
+    }
+
+    const db = await getDb();
+    const query = orderNumber
+      ? { order_number: orderNumber, razorpay_order_id: razorpayOrderId }
+      : { razorpay_order_id: razorpayOrderId };
+    await db.collection('orders').updateOne(query, {
+      $set: {
+        payment_status: 'paid',
+        order_status: 'confirmed',
+        razorpay_payment_id: razorpayPaymentId,
+      },
+    });
+
+    return res.status(200).json({
+      ok: true,
+      verified: true,
+      order_number: orderNumber || null,
+      razorpay_order_id: razorpayOrderId,
+      razorpay_payment_id: razorpayPaymentId,
+      data: {
+        verified: true,
+        order_number: orderNumber || null,
+        razorpay_order_id: razorpayOrderId,
+        razorpay_payment_id: razorpayPaymentId,
+      },
+    });
+  } catch (err) {
+    return sendError(res, err.message || 'Payment verification failed.', err.statusCode || 500);
+  }
+}
+
+router.post('/create-order', async (req, res) => {
+  try {
+    const config = getConfig();
+    const amountPaise = Math.round(Number(req.body?.amount));
+    if (req.body?.amount === undefined || !Number.isFinite(amountPaise) || amountPaise < 100) {
+      return sendError(res, 'Amount must be at least 100 paise (₹1.00).', 400);
+    }
+
+    const currency = cleanString(req.body?.currency || 'INR', 10).toUpperCase();
+    const receipt = cleanString(req.body?.receipt || `rcpt_${Date.now()}`, 40);
+    const rzpOrder = await createRazorpayOrder(config, { amountPaise, currency, receipt });
+
+    return res.status(200).json({
+      ok: true,
+      order_id: rzpOrder.id,
+      amount: rzpOrder.amount,
+      currency: rzpOrder.currency,
+      data: {
+        order_id: rzpOrder.id,
+        amount: rzpOrder.amount,
+        currency: rzpOrder.currency,
+      },
+    });
+  } catch (err) {
+    return sendError(res, err.message || 'Unable to initiate Razorpay payment.', err.statusCode || 500);
+  }
+});
+
+router.post('/verify-payment', handleVerifyPayment);
 
 router.post('/coupons/validate', async (req, res) => {
   try {
@@ -286,47 +411,11 @@ router.post('/orders', requireUser, async (req, res) => {
         { $inc: { 'variants.$.stock_qty': d.qty } }
       );
     }
-    return sendError(res, err.message, 422);
+    return sendError(res, err.message, err.statusCode || 422);
   }
 });
 
-router.post('/orders/verify-payment', requireUser, async (req, res) => {
-  try {
-    const db = await getDb();
-    const config = getConfig();
-    requireFields(req.body, ['order_number', 'razorpay_order_id', 'razorpay_payment_id', 'razorpay_signature']);
-
-    const expected = crypto
-      .createHmac('sha256', config.razorpay.keySecret)
-      .update(`${req.body.razorpay_order_id}|${req.body.razorpay_payment_id}`)
-      .digest('hex');
-
-    if (
-      expected.length !== String(req.body.razorpay_signature).length ||
-      !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(String(req.body.razorpay_signature)))
-    ) {
-      return sendError(res, 'Payment signature verification failed.', 400);
-    }
-
-    await db.collection('orders').updateOne(
-      {
-        order_number: req.body.order_number,
-        razorpay_order_id: req.body.razorpay_order_id,
-      },
-      {
-        $set: {
-          payment_status: 'paid',
-          order_status: 'confirmed',
-          razorpay_payment_id: req.body.razorpay_payment_id,
-        },
-      }
-    );
-
-    return sendSuccess(res, { verified: true, order_number: req.body.order_number });
-  } catch (err) {
-    return sendError(res, err.message, err.statusCode || 500);
-  }
-});
+router.post('/orders/verify-payment', requireUser, handleVerifyPayment);
 
 router.post('/orders/webhook', async (req, res) => {
   try {

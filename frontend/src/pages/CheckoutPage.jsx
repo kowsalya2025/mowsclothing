@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BadgePercent,
@@ -30,6 +30,27 @@ const UPI_APPS = [
 ];
 
 const SAVED_ADDR_KEY = 'mows_saved_address_v1';
+
+function ensureRazorpayScript() {
+  if (typeof window !== 'undefined' && window.Razorpay) {
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      if (window.Razorpay) return resolve(true);
+      existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)), { once: true });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.Razorpay));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 export default function CheckoutPage() {
   const {
@@ -72,6 +93,14 @@ export default function CheckoutPage() {
   const [selectedChannel, setSelectedChannel] = useState(paymentConfig?.razorpay_enabled ? 'upi' : 'cod');
   const [selectedUpiApp, setSelectedUpiApp] = useState('gpay');
   const [codNudgeOpen, setCodNudgeOpen] = useState(false);
+  const appliedRzpDefaultRef = useRef(Boolean(paymentConfig?.razorpay_enabled));
+
+  useEffect(() => {
+    if (paymentConfig?.razorpay_enabled && !appliedRzpDefaultRef.current) {
+      appliedRzpDefaultRef.current = true;
+      setSelectedChannel('upi');
+    }
+  }, [paymentConfig?.razorpay_enabled]);
 
   const [form, setForm] = useState({
     customer_name: savedAddr?.customer_name || user?.name || '',
@@ -225,7 +254,7 @@ export default function CheckoutPage() {
 
     if (apiMethod === 'razorpay' && !paymentConfig?.razorpay_enabled) {
       setError(
-        `Online ${chosenChannel.toUpperCase()} payments will open Razorpay automatically once your live merchant KYC keys are enabled in api/config/config.php. You can complete your order using Cash on Delivery (+₹${codFeeAmount})${paymentConfig?.is_local ? ' or Test Checkout' : ''} right now.`
+        `Online ${chosenChannel.toUpperCase()} payments will open Razorpay automatically once Razorpay API keys are configured in the server environment. You can complete your order using Cash on Delivery (+₹${codFeeAmount})${paymentConfig?.is_local ? ' or Test Checkout' : ''} right now.`
       );
       return;
     }
@@ -250,24 +279,42 @@ export default function CheckoutPage() {
         body: JSON.stringify(payload),
       });
 
-      if (res.razorpay && window.Razorpay) {
+      if (apiMethod === 'razorpay') {
+        if (!res.razorpay?.order_id) {
+          throw new Error('Unable to initialize Razorpay order. Please retry or use Cash on Delivery.');
+        }
+        const scriptReady = await ensureRazorpayScript();
+        if (!scriptReady || !window.Razorpay) {
+          throw new Error('Unable to load Razorpay Checkout modal. Please check your internet connection and try again.');
+        }
+
+        const rzpKey = res.razorpay.key_id || import.meta.env.VITE_RAZORPAY_KEY_ID || '';
         const rzp = new window.Razorpay({
-          key: res.razorpay.key_id,
+          key: rzpKey,
           amount: res.razorpay.amount_paise,
-          currency: 'INR',
+          currency: res.razorpay.currency || 'INR',
           name: 'MOWS Kids Clothing',
           description: `Order ${res.order_number}`,
           order_id: res.razorpay.order_id,
           handler: async (paymentResp) => {
-            await apiRequest('/orders/verify-payment', {
-              method: 'POST',
-              body: JSON.stringify({
-                order_number: res.order_number,
-                ...paymentResp,
-              }),
-            });
-            clearCart();
-            setOrderResult({ ...res, payment_status: 'paid', order_status: 'confirmed' });
+            try {
+              const verifyRes = await apiRequest('/orders/verify-payment', {
+                method: 'POST',
+                body: JSON.stringify({
+                  order_number: res.order_number,
+                  ...paymentResp,
+                }),
+              });
+              if (!verifyRes?.verified) {
+                throw new Error('Payment signature verification failed. Do not worry — contact support if charged.');
+              }
+              clearCart();
+              setOrderResult({ ...res, payment_status: 'paid', order_status: 'confirmed' });
+            } catch (verifyErr) {
+              setError(verifyErr.message || 'Payment verification failed. Please contact support with your payment ID.');
+            } finally {
+              setSubmitting(false);
+            }
           },
           prefill: {
             name: form.customer_name,
@@ -275,16 +322,31 @@ export default function CheckoutPage() {
             contact: form.customer_phone,
             method: ['upi', 'card', 'wallet', 'netbanking'].includes(chosenChannel) ? chosenChannel : undefined,
           },
+          modal: {
+            ondismiss: () => {
+              setSubmitting(false);
+              setError('Payment cancelled. Your cart is still saved — click Pay to retry or choose Cash on Delivery.');
+            },
+          },
           theme: { color: '#09226C' },
         });
+        rzp.on('payment.failed', (resp) => {
+          setSubmitting(false);
+          setError(
+            resp?.error?.description ||
+              resp?.error?.reason ||
+              'Payment failed at the gateway. Please retry or choose another payment method.'
+          );
+        });
         rzp.open();
-      } else {
-        clearCart();
-        setOrderResult(res);
+        return;
       }
+
+      clearCart();
+      setOrderResult(res);
+      setSubmitting(false);
     } catch (err) {
-      setError(err.message);
-    } finally {
+      setError(err.message || 'Checkout failed. Please try again.');
       setSubmitting(false);
     }
   };

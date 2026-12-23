@@ -7,6 +7,7 @@ import Footer from './components/Footer';
 import CartDrawer from './components/CartDrawer';
 import ChatWidget from './components/ChatWidget';
 import SeoHead from './components/SeoHead';
+import ErrorBoundary from './components/ErrorBoundary';
 import HomePage from './pages/HomePage';
 import ShopPage from './pages/ShopPage';
 import CollectionsPage from './pages/CollectionsPage';
@@ -22,6 +23,7 @@ import AccountPage from './pages/AccountPage';
 import AdminPage from './pages/AdminPage';
 import PolicyPage from './pages/PolicyPage';
 import WishlistPage from './pages/WishlistPage';
+import NotFoundPage from './pages/NotFoundPage';
 
 function ScrollToTop() {
   const { pathname, search } = useLocation();
@@ -108,26 +110,29 @@ export default function App() {
           <Navbar />
           <CartDrawer />
           <main className="flex-1 min-w-0 w-full relative z-10">
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/shop" element={<ShopPage mode="all" />} />
-              <Route path="/new-arrivals" element={<ShopPage mode="new-arrivals" />} />
-              <Route path="/best-sellers" element={<ShopPage mode="best-sellers" />} />
-              <Route path="/collections" element={<CollectionsPage />} />
-              <Route path="/collections/:slug" element={<ShopPage mode="collection" />} />
-              <Route path="/product/:slug" element={<ProductDetailPage />} />
-              <Route path="/about" element={<AboutPage />} />
-              <Route path="/quality" element={<QualityPage />} />
-              <Route path="/size-guide" element={<SizeGuidePage />} />
-              <Route path="/contact" element={<ContactPage />} />
-              <Route path="/cart" element={<CartPage />} />
-              <Route path="/wishlist" element={<WishlistPage />} />
-              <Route path="/checkout" element={<CheckoutPage />} />
-              <Route path="/track-order" element={<TrackOrderPage />} />
-              <Route path="/account" element={<AccountPage />} />
-              <Route path="/admin" element={<AdminPage />} />
-              <Route path="/policies/:slug" element={<PolicyPage />} />
-            </Routes>
+            <ErrorBoundary>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/shop" element={<ShopPage mode="all" />} />
+                <Route path="/new-arrivals" element={<ShopPage mode="new-arrivals" />} />
+                <Route path="/best-sellers" element={<ShopPage mode="best-sellers" />} />
+                <Route path="/collections" element={<CollectionsPage />} />
+                <Route path="/collections/:slug" element={<ShopPage mode="collection" />} />
+                <Route path="/product/:slug" element={<ProductDetailPage />} />
+                <Route path="/about" element={<AboutPage />} />
+                <Route path="/quality" element={<QualityPage />} />
+                <Route path="/size-guide" element={<SizeGuidePage />} />
+                <Route path="/contact" element={<ContactPage />} />
+                <Route path="/cart" element={<CartPage />} />
+                <Route path="/wishlist" element={<WishlistPage />} />
+                <Route path="/checkout" element={<CheckoutPage />} />
+                <Route path="/track-order" element={<TrackOrderPage />} />
+                <Route path="/account" element={<AccountPage />} />
+                <Route path="/admin" element={<AdminPage />} />
+                <Route path="/policies/:slug" element={<PolicyPage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </ErrorBoundary>
           </main>
           <Footer />
           <ChatWidget />

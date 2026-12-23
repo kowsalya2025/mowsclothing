@@ -17,7 +17,7 @@ export default function CollectionsPage() {
           SHOP BY STYLE
         </h1>
         <p className="text-sm sm:text-base text-[#09226C]/75 mt-2">
-          Every little personality has its own style. Explore our Korean-inspired kidswear collections for boys aged 4–15.
+          Every little personality has its own style. Explore our Korean-inspired kidswear collections for boys aged 4–16.
         </p>
       </div>
 

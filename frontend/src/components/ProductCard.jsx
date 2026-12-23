@@ -5,22 +5,59 @@ import { apiRequest, formatINR } from '../lib/api';
 import { useStore } from '../context/StoreContext';
 import HoverImageCarousel from './HoverImageCarousel';
 
+function useMemoSizes(variants = [], sizesProp = []) {
+  const seen = new Set();
+  const out = [];
+  variants.forEach((v) => {
+    const s = String(v?.size || '').trim();
+    if (s && !seen.has(s)) {
+      seen.add(s);
+      out.push({ size: s, inStock: Number(v.stock_qty || 0) > 0 });
+    }
+  });
+  if (out.length === 0) {
+    (sizesProp || []).forEach((s) => {
+      const clean = String(s || '').trim();
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        out.push({ size: clean, inStock: true });
+      }
+    });
+  }
+  return out;
+}
+
 export default function ProductCard({ product }) {
   const { toggleWishlist, isWishlisted, addToCart } = useStore();
   const [adding, setAdding] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const variants = product.variants || [];
+  const defaultSize =
+    variants.find((v) => Number(v.stock_qty) > 0)?.size ||
+    product.default_variant?.size ||
+    product.sizes?.[0] ||
+    '';
+  const [selectedSize, setSelectedSize] = useState(defaultSize);
   const saved = isWishlisted(product.id);
   const productImageUrls = [
     product.primary_image,
     ...((product.images || []).map((img) => img?.image_url || img)),
   ];
+  const cardSizes = useMemoSizes(variants, product.sizes);
+  const activeVariant =
+    variants.find((v) => v.size === selectedSize && Number(v.stock_qty) > 0) ||
+    variants.find((v) => v.size === selectedSize) ||
+    product.default_variant ||
+    variants[0] ||
+    null;
+  const effectivePrice = Number(activeVariant?.price_override ?? activeVariant?.price ?? product.price ?? 0);
   const savingsAmount =
-    product.compare_at_price && product.compare_at_price > product.price
-      ? Math.round(product.compare_at_price - product.price)
+    product.compare_at_price && product.compare_at_price > effectivePrice
+      ? Math.round(product.compare_at_price - effectivePrice)
       : 0;
   const discountPct =
-    product.compare_at_price && product.compare_at_price > product.price
+    product.compare_at_price && product.compare_at_price > effectivePrice
       ? Math.round((savingsAmount / product.compare_at_price) * 100)
       : 0;
 
@@ -29,13 +66,17 @@ export default function ProductCard({ product }) {
     e.stopPropagation();
     if (adding) return;
 
-    let variant = product.default_variant || null;
-    if (!variant?.id && product.slug) {
+    let variant = activeVariant;
+    if ((!variant?.id || !variant?.size) && product.slug) {
       setAdding(true);
       try {
         const res = await apiRequest(`/products/${product.slug}`);
-        const variants = res?.product?.variants || [];
-        variant = variants.find((v) => Number(v.stock_qty) > 0) || variants[0] || null;
+        const fetchedVars = res?.product?.variants || [];
+        variant =
+          fetchedVars.find((v) => v.size === selectedSize && Number(v.stock_qty) > 0) ||
+          fetchedVars.find((v) => Number(v.stock_qty) > 0) ||
+          fetchedVars[0] ||
+          null;
       } catch {
         variant = null;
       } finally {
@@ -43,11 +84,7 @@ export default function ProductCard({ product }) {
       }
     }
 
-    if (!variant?.id || Number(variant.stock_qty) <= 0) {
-      // Fallback to first declared size/color only if no backend variants loaded
-      if (!product.slug) return;
-      if (variant && Number(variant.stock_qty) <= 0) return;
-    }
+    if (variant && Number(variant.stock_qty) <= 0) return;
 
     addToCart(
       {
@@ -57,8 +94,8 @@ export default function ProductCard({ product }) {
         name: product.name,
         sku: variant?.sku || product.sku || '',
         color_name: variant?.color_name || product.colors?.[0]?.name || 'Standard',
-        size: variant?.size || product.sizes?.[0] || '6-7Y',
-        price: variant?.price ?? product.price,
+        size: variant?.size || selectedSize || product.sizes?.[0] || '6-7Y',
+        price: variant?.price_override ?? variant?.price ?? effectivePrice,
         compare_at_price: product.compare_at_price || null,
         image: product.primary_image || '/assets/products/mini-rebels-tee.jpg',
         max_stock: variant?.stock_qty ?? 10,
@@ -132,7 +169,7 @@ export default function ProductCard({ product }) {
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-wrap items-baseline gap-1.5">
               <span className="font-extrabold text-sm sm:text-base tracking-tight text-[#09226C]">
-                {formatINR(product.price)}
+                {formatINR(effectivePrice)}
               </span>
               {savingsAmount > 0 && (
                 <>
@@ -160,6 +197,33 @@ export default function ProductCard({ product }) {
               </div>
             )}
           </div>
+
+          {/* Quick Age / Size Variant Selector */}
+          {cardSizes.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1" aria-label="Select size">
+              {cardSizes.slice(0, 4).map(({ size, inStock }) => (
+                <button
+                  key={size}
+                  type="button"
+                  disabled={!inStock}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setSelectedSize(size);
+                  }}
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                    selectedSize === size
+                      ? 'bg-[#09226C] text-white border-[#09226C]'
+                      : !inStock
+                      ? 'bg-gray-100 text-gray-400 border-gray-200 line-through cursor-not-allowed'
+                      : 'bg-white text-[#09226C] border-[#09226C]/18 hover:border-[#09226C]'
+                  }`}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+          )}
 
           <button
             type="button"

@@ -1,10 +1,14 @@
 const express = require('express');
 const multer = require('multer');
+const bcrypt = require('bcryptjs');
 const { Binary } = require('mongodb');
 const { getDb, nextId, getConfig } = require('../db');
 const {
   cleanString,
+  isValidEmail,
+  logAudit,
   requireAdmin,
+  requireOwner,
   requireFields,
   sendError,
   sendSuccess,
@@ -191,7 +195,7 @@ async function handleSaveProduct(req, res, productId = null) {
       print_technique: cleanString(data.print_technique || '', 100) || null,
       care_instructions: String(data.care_instructions || '').trim() || null,
       weight_grams: Math.max(50, Number(data.weight_grams || 250)),
-      age_range: cleanString(data.age_range || '4–15 years', 60),
+      age_range: cleanString(data.age_range || '4–16 years', 60),
       is_new_arrival: data.is_new_arrival ? 1 : 0,
       is_featured: data.is_featured ? 1 : 0,
       is_best_seller: data.is_best_seller ? 1 : 0,
@@ -203,8 +207,10 @@ async function handleSaveProduct(req, res, productId = null) {
 
     if (productId === null) {
       await db.collection('products').insertOne(doc);
+      await logAudit(db, req.authUser, 'product.create', sku, name);
     } else {
       await db.collection('products').updateOne({ id: finalId }, { $set: doc });
+      await logAudit(db, req.authUser, 'product.update', sku, name);
     }
 
     return sendSuccess(res, { id: finalId, message: 'Product saved successfully.' });
@@ -213,6 +219,229 @@ async function handleSaveProduct(req, res, productId = null) {
   }
 }
 
+function parseCsvRow(line) {
+  const cols = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      cols.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur.trim());
+  return cols;
+}
+
+function csvCell(val) {
+  const s = String(val ?? '');
+  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+router.get('/admin/products/export', async (req, res) => {
+  try {
+    const db = await getDb();
+    const [productsRaw, colsRaw] = await Promise.all([
+      db.collection('products').find({}).sort({ id: -1 }).toArray(),
+      db.collection('collections').find({}).toArray(),
+    ]);
+    const colMap = new Map(colsRaw.map((c) => [Number(c.id), c.slug || c.name]));
+
+    const header = [
+      'sku',
+      'name',
+      'category',
+      'collection_slug',
+      'mrp',
+      'price',
+      'status',
+      'age_range',
+      'is_new_arrival',
+      'is_best_seller',
+      'is_featured',
+      'variant_sizes',
+      'variant_stocks',
+      'variant_prices',
+      'colours',
+      'short_description',
+      'description',
+      'fabric_composition',
+      'care_instructions',
+      'main_image',
+      'hover_image',
+      'detail_image',
+    ];
+
+    const lines = [header.join(',')];
+    for (const p of productsRaw) {
+      const imgs = Array.isArray(p.images) ? [...p.images].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)) : [];
+      const vars = Array.isArray(p.variants) ? p.variants : [];
+      const colSlug = colMap.get(Number(p.collection_id)) || '';
+      const row = [
+        p.sku || '',
+        p.name || '',
+        p.category || '',
+        colSlug,
+        p.compare_at_price ?? '',
+        p.price ?? 0,
+        p.status || 'active',
+        p.age_range || '4–16 years',
+        p.is_new_arrival ? 1 : 0,
+        p.is_best_seller ? 1 : 0,
+        p.is_featured ? 1 : 0,
+        vars.map((v) => v.size).join('|'),
+        vars.map((v) => v.stock_qty ?? 0).join('|'),
+        vars.map((v) => v.price_override ?? '').join('|'),
+        Array.from(new Set(vars.map((v) => v.color_name).filter(Boolean))).join('|'),
+        p.short_description || '',
+        p.description || '',
+        p.fabric_composition || '',
+        p.care_instructions || '',
+        imgs[0]?.image_url || '',
+        imgs[1]?.image_url || '',
+        imgs[2]?.image_url || '',
+      ];
+      lines.push(row.map(csvCell).join(','));
+    }
+
+    return sendSuccess(res, { csv: lines.join('\n'), count: productsRaw.length });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.post('/admin/products/import', async (req, res) => {
+  try {
+    const db = await getDb();
+    const csvText = String(req.body?.csv || '').replace(/^\uFEFF/, '');
+    if (!csvText.trim()) return sendError(res, 'CSV content is empty.', 400);
+
+    const rawLines = csvText.split(/\r?\n/).filter((l) => l.trim() !== '');
+    if (rawLines.length < 2) return sendError(res, 'CSV must include header row and at least 1 product row.', 400);
+
+    const headers = parseCsvRow(rawLines[0]).map((h) => h.toLowerCase());
+    const idxMap = new Map(headers.map((h, i) => [h, i]));
+    for (const reqCol of ['sku', 'name', 'category', 'price']) {
+      if (!idxMap.has(reqCol)) {
+        return sendError(res, `Missing required CSV column: ${reqCol}`, 400);
+      }
+    }
+
+    const colsRaw = await db.collection('collections').find({}).toArray();
+    const colSlugMap = new Map(colsRaw.map((c) => [String(c.slug || '').toLowerCase(), Number(c.id)]));
+
+    let created = 0;
+    let updated = 0;
+    const errors = [];
+
+    for (let r = 1; r < rawLines.length; r++) {
+      const cells = parseCsvRow(rawLines[r]);
+      const getVal = (col) => (idxMap.has(col) ? (cells[idxMap.get(col)] ?? '').trim() : '');
+
+      const sku = cleanString(getVal('sku'), 64).toUpperCase();
+      const name = cleanString(getVal('name'), 200);
+      const category = cleanString(getVal('category'), 80);
+      const price = Number(getVal('price'));
+
+      if (!sku || !name || !category || !Number.isFinite(price) || price <= 0) {
+        errors.push({ row: r + 1, sku: sku || 'N/A', message: 'Missing or invalid sku, name, category, or price.' });
+        continue;
+      }
+
+      const existing = await db.collection('products').findOne({ sku });
+      const finalId = existing ? Number(existing.id) : await nextId(db, 'products');
+      const colSlug = getVal('collection_slug').toLowerCase();
+      const collectionId = colSlugMap.get(colSlug) || existing?.collection_id || null;
+      const mrpRaw = getVal('mrp');
+      const mrp = mrpRaw !== '' && Number.isFinite(Number(mrpRaw)) ? Number(mrpRaw) : null;
+
+      const sizes = (getVal('variant_sizes') || '4-8Y|9-12Y|13-16Y').split('|').map((s) => s.trim()).filter(Boolean);
+      const stocks = (getVal('variant_stocks') || '').split('|').map((s) => Number(s.trim()));
+      const varPrices = (getVal('variant_prices') || '').split('|').map((s) => s.trim());
+      const colorName = (getVal('colours') || '').split('|')[0]?.trim() || existing?.variants?.[0]?.color_name || 'Royal Navy';
+      const colorHex = existing?.variants?.[0]?.color_hex || '#09226C';
+
+      const variants = [];
+      for (let vi = 0; vi < sizes.length; vi++) {
+        const prevVar = existing?.variants?.find((pv) => pv.size === sizes[vi]);
+        const varId = prevVar?.id ? Number(prevVar.id) : await nextId(db, 'product_variants');
+        const stockVal = Number.isFinite(stocks[vi]) ? Math.max(0, stocks[vi]) : 10;
+        const pOverride = varPrices[vi] && Number.isFinite(Number(varPrices[vi])) ? Number(varPrices[vi]) : null;
+        variants.push({
+          id: varId,
+          product_id: finalId,
+          sku: `${sku}-${vi + 1}`,
+          color_name: colorName,
+          color_hex: colorHex,
+          size: sizes[vi],
+          stock_qty: stockVal,
+          price_override: pOverride,
+        });
+      }
+
+      const imgs = [];
+      const candidates = [
+        [getVal('main_image'), 'model'],
+        [getVal('hover_image'), 'front'],
+        [getVal('detail_image'), 'detail'],
+      ];
+      let sortOrd = 1;
+      for (const [imgUrl, viewType] of candidates) {
+        if (imgUrl) {
+          imgs.push({ product_id: finalId, image_url: imgUrl, view_type: viewType, alt_text: name, sort_order: sortOrd++ });
+        }
+      }
+
+      const doc = {
+        id: finalId,
+        sku,
+        slug: existing?.slug || slugify(name),
+        name,
+        collection_id: collectionId,
+        category,
+        short_description: cleanString(getVal('short_description') || existing?.short_description || '', 300),
+        description: String(getVal('description') || existing?.description || name).trim(),
+        price,
+        compare_at_price: mrp,
+        fabric_composition: cleanString(getVal('fabric_composition') || existing?.fabric_composition || 'Soft Breathable Cotton', 180),
+        care_instructions: cleanString(getVal('care_instructions') || existing?.care_instructions || '', 300) || null,
+        age_range: cleanString(getVal('age_range') || existing?.age_range || '4–16 years', 60),
+        is_new_arrival: getVal('is_new_arrival') !== '' ? (Number(getVal('is_new_arrival')) ? 1 : 0) : existing?.is_new_arrival ?? 1,
+        is_best_seller: getVal('is_best_seller') !== '' ? (Number(getVal('is_best_seller')) ? 1 : 0) : existing?.is_best_seller ?? 0,
+        is_featured: getVal('is_featured') !== '' ? (Number(getVal('is_featured')) ? 1 : 0) : existing?.is_featured ?? 0,
+        status: ['active', 'draft'].includes(getVal('status').toLowerCase()) ? getVal('status').toLowerCase() : existing?.status || 'active',
+        images: imgs.length > 0 ? imgs : existing?.images || [],
+        variants,
+        created_at: existing?.created_at || new Date().toISOString(),
+      };
+
+      if (existing) {
+        await db.collection('products').updateOne({ id: finalId }, { $set: doc });
+        updated++;
+      } else {
+        await db.collection('products').insertOne(doc);
+        created++;
+      }
+    }
+
+    await logAudit(db, req.authUser, 'product.bulk_import', 'CSV', `Created ${created}, Updated ${updated}, Errors ${errors.length}`);
+    return sendSuccess(res, { created, updated, errors });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
 router.post('/admin/products', (req, res) => handleSaveProduct(req, res, null));
 router.put('/admin/products/:id', (req, res) => handleSaveProduct(req, res, Number(req.params.id)));
 
@@ -220,6 +449,7 @@ router.delete('/admin/products/:id', async (req, res) => {
   try {
     const db = await getDb();
     await db.collection('products').deleteOne({ id: Number(req.params.id) });
+    await logAudit(db, req.authUser, 'product.delete', `product#${req.params.id}`);
     return sendSuccess(res, { deleted: true });
   } catch (err) {
     return sendError(res, err.message, 500);
@@ -249,7 +479,7 @@ async function handleSaveCollection(req, res, id = null) {
       data.banner_images_json !== undefined
         ? typeof data.banner_images_json === 'string'
           ? data.banner_images_json
-          : JSON.stringify((data.banner_images_json || []).slice(0, 5))
+          : JSON.stringify((data.banner_images_json || []).slice(0, 15))
         : null;
 
     const doc = {
@@ -315,7 +545,7 @@ async function handleSaveCategory(req, res, id = null) {
       data.banner_images_json !== undefined
         ? typeof data.banner_images_json === 'string'
           ? data.banner_images_json
-          : JSON.stringify((data.banner_images_json || []).slice(0, 5))
+          : JSON.stringify((data.banner_images_json || []).slice(0, 15))
         : null;
 
     if (!banner && bannerList) {
@@ -323,7 +553,12 @@ async function handleSaveCategory(req, res, id = null) {
         const parsed = JSON.parse(bannerList);
         if (Array.isArray(parsed)) {
           for (const item of parsed) {
-            const candidate = typeof item === 'string' ? item : item?.enabled !== false ? item?.url || '' : '';
+            const candidate =
+              typeof item === 'string'
+                ? item
+                : item?.enabled !== false
+                ? item?.desktop_image || item?.url || ''
+                : '';
             if (candidate) {
               banner = cleanString(candidate, 500);
               break;
@@ -548,7 +783,7 @@ router.get('/admin/settings', async (req, res) => {
   }
 });
 
-router.put('/admin/settings', async (req, res) => {
+router.put('/admin/settings', requireOwner, async (req, res) => {
   try {
     const db = await getDb();
     const data = req.body || {};
@@ -567,6 +802,7 @@ router.put('/admin/settings', async (req, res) => {
     if (ops.length > 0) {
       await db.collection('site_settings').bulkWrite(ops);
     }
+    await logAudit(db, req.authUser, 'settings.update', 'site_settings', `Updated ${ops.length} setting keys`);
     return sendSuccess(res, { updated: true, settings: await getSettingsMap(db) });
   } catch (err) {
     return sendError(res, err.message, 500);
@@ -697,6 +933,105 @@ router.post('/admin/upload', upload.single('image'), async (req, res) => {
     });
 
     return sendSuccess(res, { url: `/api/media/${id}` }, 201);
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+// Media Library listing & safe delete (Owner only)
+router.get('/admin/media', async (req, res) => {
+  try {
+    const db = await getDb();
+    const docs = await db
+      .collection('media')
+      .find({}, { projection: { data: 0 } })
+      .sort({ id: -1 })
+      .limit(150)
+      .toArray();
+    return sendSuccess(
+      res,
+      docs.map((m) => ({
+        id: Number(m.id),
+        url: `/api/media/${m.id}`,
+        folder: m.folder || 'uploads',
+        original_name: m.original_name || '',
+        mime_type: m.mime_type || 'image/webp',
+        size: Number(m.size || 0),
+        created_at: m.created_at,
+      }))
+    );
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.delete('/admin/media/:id', requireOwner, async (req, res) => {
+  try {
+    const db = await getDb();
+    const id = Number(req.params.id);
+    await db.collection('media').deleteOne({ id });
+    await logAudit(db, req.authUser, 'media.delete', `/api/media/${id}`);
+    return sendSuccess(res, { deleted: true });
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+// Audit Log & Staff Role Management (Owner Only)
+router.get('/admin/audit-logs', requireOwner, async (req, res) => {
+  try {
+    const db = await getDb();
+    const logs = await db.collection('audit_logs').find({}).sort({ created_at: -1 }).limit(100).toArray();
+    return sendSuccess(res, logs.map((l) => ({ ...l, _id: undefined })));
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.get('/admin/staff', requireOwner, async (req, res) => {
+  try {
+    const db = await getDb();
+    const rows = await db
+      .collection('users')
+      .find({ role: { $in: ['admin', 'owner', 'staff'] } }, { projection: { password_hash: 0 } })
+      .sort({ id: 1 })
+      .toArray();
+    return sendSuccess(res, rows.map((u) => ({ ...u, _id: undefined, id: Number(u.id) })));
+  } catch (err) {
+    return sendError(res, err.message, 500);
+  }
+});
+
+router.post('/admin/staff', requireOwner, async (req, res) => {
+  try {
+    const db = await getDb();
+    requireFields(req.body, ['name', 'email', 'password', 'role']);
+    const name = cleanString(req.body.name, 120);
+    const email = cleanString(req.body.email, 180).toLowerCase();
+    const password = String(req.body.password || '');
+    const role = ['staff', 'owner'].includes(String(req.body.role || '').toLowerCase())
+      ? String(req.body.role).toLowerCase()
+      : 'staff';
+
+    if (!isValidEmail(email)) return sendError(res, 'Valid email required.', 422);
+    if (password.length < 8) return sendError(res, 'Password must be at least 8 characters.', 422);
+
+    const dup = await db.collection('users').findOne({ email });
+    if (dup) return sendError(res, 'An account with this email already exists.', 409);
+
+    const userId = await nextId(db, 'users');
+    const hash = await bcrypt.hash(password, 10);
+    await db.collection('users').insertOne({
+      id: userId,
+      name,
+      email,
+      password_hash: hash,
+      role,
+      email_verified: 1,
+      created_at: new Date().toISOString(),
+    });
+    await logAudit(db, req.authUser, 'staff.create', email, `Role: ${role}`);
+    return sendSuccess(res, { id: userId, email, role }, 201);
   } catch (err) {
     return sendError(res, err.message, 500);
   }

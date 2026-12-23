@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 /**
  * Reusable hover-activated image carousel with smooth zoom & crossfade transition.
@@ -27,22 +27,23 @@ export default function HoverImageCarousel({
   alt = 'MOWS Kids Clothing',
   className = 'w-full h-full object-cover object-top',
   intervalMs = 1500,
-  initialDelayMs = 380,
-  zoomClass = 'scale-[1.08]',
+  initialDelayMs = 150,
+  zoomClass = 'scale-[1.06]',
   hovered,
   showDots = true,
   lazy = true,
 }) {
   const validImages = useMemo(() => buildImageList(images, fallbackSrc), [images, fallbackSrc]);
   const [localHovered, setLocalHovered] = useState(false);
-  const [hasHovered, setHasHovered] = useState(false);
+  const [hasInteracted, setHasInteracted] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
+  const touchStartXRef = useRef(null);
 
   const isHovered = hovered !== undefined ? hovered : localHovered;
 
   useEffect(() => {
-    if (isHovered) setHasHovered(true);
-  }, [isHovered]);
+    if (isHovered || activeIdx > 0) setHasInteracted(true);
+  }, [isHovered, activeIdx]);
 
   useEffect(() => {
     if (activeIdx >= validImages.length) {
@@ -96,13 +97,28 @@ export default function HoverImageCarousel({
     );
   }
 
-  const slidesToRender = hasHovered ? validImages : [validImages[0]];
+  const slidesToRender = hasInteracted ? validImages : [validImages[0]];
 
   return (
     <div
       className="relative w-full h-full overflow-hidden"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
+      onTouchStart={(e) => {
+        touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartXRef.current === null || validImages.length <= 1) return;
+        const delta = (e.changedTouches?.[0]?.clientX ?? touchStartXRef.current) - touchStartXRef.current;
+        touchStartXRef.current = null;
+        if (Math.abs(delta) < 30) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setHasInteracted(true);
+        setActiveIdx((prev) =>
+          delta < 0 ? (prev + 1) % validImages.length : (prev - 1 + validImages.length) % validImages.length
+        );
+      }}
     >
       {slidesToRender.map((src, idx) => {
         const isCurrent = idx === activeIdx;
@@ -112,7 +128,7 @@ export default function HoverImageCarousel({
             src={src}
             alt={`${alt}${validImages.length > 1 ? ` (${idx + 1}/${validImages.length})` : ''}`}
             loading={lazy && idx === 0 ? 'lazy' : undefined}
-            className={`absolute inset-0 ${className} transition-all duration-700 ease-out ${
+            className={`absolute inset-0 ${className} transition-all duration-500 ease-out ${
               isCurrent
                 ? `opacity-100 z-[1] ${isHovered ? zoomClass : 'scale-100'}`
                 : 'opacity-0 z-0 scale-100 pointer-events-none'
@@ -128,16 +144,23 @@ export default function HoverImageCarousel({
 
       {showDots && validImages.length > 1 && (
         <div
-          className={`absolute bottom-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/85 backdrop-blur-xs shadow-2xs pointer-events-none transition-opacity duration-300 ${
-            isHovered ? 'opacity-100' : 'opacity-0'
+          className={`absolute bottom-2.5 right-2.5 z-10 flex items-center gap-1 px-2 py-1 rounded-full bg-white/90 backdrop-blur-xs shadow-2xs transition-opacity duration-300 ${
+            isHovered ? 'opacity-100' : 'opacity-95 sm:opacity-0 sm:group-hover:opacity-100'
           }`}
-          aria-hidden="true"
         >
           {validImages.map((_, idx) => (
-            <span
+            <button
               key={idx}
-              className={`h-1.5 rounded-full transition-all duration-300 ${
-                idx === activeIdx ? 'w-3.5 bg-[#09226C]' : 'w-1.5 bg-[#09226C]/30'
+              type="button"
+              aria-label={`Preview image ${idx + 1}`}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setHasInteracted(true);
+                setActiveIdx(idx);
+              }}
+              className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                idx === activeIdx ? 'w-3.5 bg-[#09226C]' : 'w-1.5 bg-[#09226C]/35'
               }`}
             />
           ))}

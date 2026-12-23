@@ -30,9 +30,9 @@ import {
 } from '../lib/fallbackData';
 
 const SUGGESTED_MEDIA = {
-  HERO_CAROUSEL: '1600 × 600 px (2.66:1 Landscape · Fills 4:3 on mobile · Same size for all 5 slides)',
-  MID_CAROUSEL: '1600 × 600 px (2.66:1 Landscape · Fills 4:3 on mobile · Same size for all 3 slides)',
-  CATEGORY_CAROUSEL: '1600 × 600 px (2.66:1 Landscape · Fills 4:3 on mobile · Same size for all 5 slides)',
+  HERO_CAROUSEL: 'Desktop 1920 × 760 px · Mobile 1080 × 1350 px (Up to 10 active)',
+  MID_CAROUSEL: 'Desktop 1920 × 760 px · Mobile 1080 × 1350 px (Up to 5 active)',
+  CATEGORY_CAROUSEL: 'Desktop 1600 × 600 px · Mobile 1080 × 1350 px (Up to 8 active)',
 };
 
 const ROUTE_PRESETS = [
@@ -351,13 +351,23 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
   }
   if (!hasExplicitJsonArray && rawSlides.length === 0 && fallbackSingle) rawSlides = [fallbackSingle];
 
-  // Normalize to { url, enabled } objects
   const slides = rawSlides.map((s) =>
-    typeof s === 'string' ? { url: s, enabled: true } : { url: s?.url || '', enabled: s?.enabled !== false }
+    typeof s === 'string'
+      ? { url: s, mobile_image: '', alt_text: '', focal_point: 'center', start_at: '', end_at: '', enabled: true }
+      : {
+          url: s?.desktop_image || s?.url || '',
+          mobile_image: s?.mobile_image || '',
+          alt_text: s?.alt_text || '',
+          focal_point: s?.focal_point || 'center',
+          start_at: s?.start_at || '',
+          end_at: s?.end_at || '',
+          enabled: s?.enabled !== false,
+        }
   );
+  const activeCount = slides.filter((s) => s.enabled).length;
 
   const commit = (next) => {
-    const trimmed = next.slice(0, 5);
+    const trimmed = next.slice(0, 15).map((s) => ({ ...s, desktop_image: s.url || '' }));
     const firstActive = trimmed.find((s) => s.enabled && s.url);
     onChange(JSON.stringify(trimmed), firstActive?.url || '');
   };
@@ -367,41 +377,47 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <span className="text-xs font-bold block">
-            {label} ({slides.filter((s) => s.enabled).length}/5 Active)
+            {label} ({activeCount}/8 Active · {slides.length} saved)
           </span>
           <span className="text-[11px] text-[#09226C]/65 block">
-            Plain top carousel banners (no link). Supports 1 to 5 images.{' '}
-            <span className="font-semibold text-[#09226C]">Suggested: {SUGGESTED_MEDIA.CATEGORY_CAROUSEL}</span> — any uploaded size auto-optimizes cleanly.
+            Up to 8 active banners displayed (inactive drafts do not block slots).{' '}
+            <span className="font-semibold text-[#09226C]">Suggested: {SUGGESTED_MEDIA.CATEGORY_CAROUSEL}</span>
           </span>
         </div>
-        {slides.length < 5 && (
+        {activeCount < 8 && (
           <button
             type="button"
-            onClick={() => commit([...slides, { url: '', enabled: true }])}
+            onClick={() =>
+              commit([
+                ...slides,
+                { url: '', mobile_image: '', alt_text: '', focal_point: 'center', start_at: '', end_at: '', enabled: true },
+              ])
+            }
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" /> Add Slide ({slides.length}/5)
+            <Plus className="w-3.5 h-3.5" /> Add Slide ({activeCount}/8 Active)
           </button>
         )}
       </div>
-      <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+      <div className="space-y-2.5 max-h-[480px] overflow-y-auto pr-1">
         {slides.map((slide, idx) => (
           <div
             key={idx}
             className={`rounded-2xl border p-2.5 space-y-2 ${
-              slide.enabled ? 'border-[#09226C]/20 bg-[#FFFDF8]' : 'border-gray-200 bg-gray-50 opacity-70'
+              slide.enabled ? 'border-[#09226C]/20 bg-[#FFFDF8]' : 'border-gray-200 bg-gray-50 opacity-75'
             }`}
           >
-            <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="px-2 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
-                Slide {idx + 1} · Suggested: 1600 × 550 px
+                Slide {idx + 1} · {slide.enabled ? 'Active' : 'Draft'}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <label className="inline-flex items-center gap-1 font-bold cursor-pointer">
                   <input
                     type="checkbox"
                     checked={slide.enabled}
                     onChange={(e) => {
+                      if (e.target.checked && activeCount >= 8) return;
                       const next = [...slides];
                       next[idx] = { ...slide, enabled: e.target.checked };
                       commit(next);
@@ -410,6 +426,17 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
                   />
                   {slide.enabled ? 'Active' : 'Hidden'}
                 </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = [...slides];
+                    next.splice(idx + 1, 0, { ...slide, enabled: false });
+                    commit(next);
+                  }}
+                  className="px-2 py-0.5 rounded-full border border-[#09226C]/20 text-[11px] font-bold cursor-pointer"
+                >
+                  Duplicate
+                </button>
                 {idx > 0 && (
                   <button
                     type="button"
@@ -433,39 +460,128 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
               </div>
             </div>
 
-            <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center">
-              {slide.url && (
-                <img
-                  src={slide.url}
-                  alt={`Slide ${idx + 1}`}
-                  className="w-24 h-12 rounded-lg object-contain border border-[#09226C]/15 shrink-0 bg-[#FFF9EB]"
+            <div className="grid sm:grid-cols-2 gap-2 items-center">
+              <div className="flex gap-1.5 items-center">
+                {slide.url && (
+                  <img
+                    src={slide.url}
+                    alt={slide.alt_text || `Desktop ${idx + 1}`}
+                    style={{ objectPosition: slide.focal_point || 'center' }}
+                    className="w-16 h-10 rounded-lg object-cover border border-[#09226C]/15 shrink-0 bg-[#FFF9EB]"
+                  />
+                )}
+                <input
+                  value={slide.url}
+                  placeholder="Desktop image (1600×600)"
+                  onChange={(e) => {
+                    const next = [...slides];
+                    next[idx] = { ...slide, url: e.target.value };
+                    commit(next);
+                  }}
+                  className="flex-1 min-w-0 rounded-xl border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
                 />
-              )}
+                <label className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-[11px] font-bold cursor-pointer shrink-0">
+                  <Upload className="w-3 h-3" /> Desktop
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) =>
+                      onUpload(e.target.files?.[0], (uploadedUrl) => {
+                        const next = [...slides];
+                        next[idx] = { ...slide, url: uploadedUrl };
+                        commit(next);
+                      })
+                    }
+                  />
+                </label>
+              </div>
+
+              <div className="flex gap-1.5 items-center">
+                {slide.mobile_image && (
+                  <img
+                    src={slide.mobile_image}
+                    alt={slide.alt_text || `Mobile ${idx + 1}`}
+                    style={{ objectPosition: slide.focal_point || 'center' }}
+                    className="w-10 h-12 rounded-lg object-cover border border-[#09226C]/15 shrink-0 bg-[#FFF9EB]"
+                  />
+                )}
+                <input
+                  value={slide.mobile_image}
+                  placeholder="Mobile image (1080×1350 optional)"
+                  onChange={(e) => {
+                    const next = [...slides];
+                    next[idx] = { ...slide, mobile_image: e.target.value };
+                    commit(next);
+                  }}
+                  className="flex-1 min-w-0 rounded-xl border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+                />
+                <label className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#EAF2FE] border border-[#09226C]/25 text-[11px] font-bold cursor-pointer shrink-0">
+                  <Upload className="w-3 h-3" /> Mobile
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) =>
+                      onUpload(e.target.files?.[0], (uploadedUrl) => {
+                        const next = [...slides];
+                        next[idx] = { ...slide, mobile_image: uploadedUrl };
+                        commit(next);
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
               <input
-                value={slide.url}
-                placeholder="/assets/banners/cat-tshirts.jpg"
+                value={slide.alt_text}
+                placeholder="SEO Alt Text"
                 onChange={(e) => {
                   const next = [...slides];
-                  next[idx] = { ...slide, url: e.target.value };
+                  next[idx] = { ...slide, alt_text: e.target.value };
                   commit(next);
                 }}
-                className="flex-1 min-w-[160px] rounded-xl border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+                className="rounded-lg border border-[#09226C]/15 px-2 py-1 bg-white"
               />
-              <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-[11px] font-bold cursor-pointer shrink-0">
-                <Upload className="w-3 h-3" /> Upload
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) =>
-                    onUpload(e.target.files?.[0], (uploadedUrl) => {
-                      const next = [...slides];
-                      next[idx] = { ...slide, url: uploadedUrl };
-                      commit(next);
-                    })
-                  }
-                />
-              </label>
+              <select
+                value={slide.focal_point || 'center'}
+                onChange={(e) => {
+                  const next = [...slides];
+                  next[idx] = { ...slide, focal_point: e.target.value };
+                  commit(next);
+                }}
+                className="rounded-lg border border-[#09226C]/15 px-2 py-1 bg-white"
+              >
+                <option value="center">Focus: Center</option>
+                <option value="top">Focus: Top / Face</option>
+                <option value="bottom">Focus: Bottom</option>
+                <option value="left">Focus: Left</option>
+                <option value="right">Focus: Right</option>
+              </select>
+              <input
+                type="date"
+                title="Schedule Start Date (optional)"
+                value={slide.start_at}
+                onChange={(e) => {
+                  const next = [...slides];
+                  next[idx] = { ...slide, start_at: e.target.value };
+                  commit(next);
+                }}
+                className="rounded-lg border border-[#09226C]/15 px-2 py-1 bg-white"
+              />
+              <input
+                type="date"
+                title="Schedule End Date (optional)"
+                value={slide.end_at}
+                onChange={(e) => {
+                  const next = [...slides];
+                  next[idx] = { ...slide, end_at: e.target.value };
+                  commit(next);
+                }}
+                className="rounded-lg border border-[#09226C]/15 px-2 py-1 bg-white"
+              />
             </div>
           </div>
         ))}
@@ -496,7 +612,7 @@ const EMPTY_PRODUCT = {
   sleeve_type: 'Half Sleeve',
   print_technique: 'Screen Print',
   care_instructions: 'Machine wash cold with similar colours.',
-  age_range: '4–15 years',
+  age_range: '4–16 years',
   is_new_arrival: true,
   is_featured: true,
   is_best_seller: false,
@@ -730,8 +846,11 @@ function OptionalShowcaseEditor({
 
 export default function AdminPage() {
   const { user, loginUser, refreshStorefront } = useStore();
-  const [loginForm, setLoginForm] = useState({ email: 'admin@mowskids.com', password: '' });
+  const [loginForm, setLoginForm] = useState({ email: '', password: '' });
   const [loginError, setLoginError] = useState('');
+  const [resetMode, setResetMode] = useState(false);
+  const [resetOtpSent, setResetOtpSent] = useState(false);
+  const [resetForm, setResetForm] = useState({ email: '', otp: '', new_password: '' });
 
   const [tab, setTab] = useState('overview');
   const [dashboard, setDashboard] = useState(null);
@@ -744,11 +863,20 @@ export default function AdminPage() {
   const [productCategoryFilter, setProductCategoryFilter] = useState('all');
   const [productStatusFilter, setProductStatusFilter] = useState('all');
   const [settingsForm, setSettingsForm] = useState({});
+  const [settingsDirty, setSettingsDirty] = useState(false);
   const [banners, setBanners] = useState([]);
   const [midBanners, setMidBanners] = useState([]);
   const [coupons, setCoupons] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [engagement, setEngagement] = useState({ subscribers: [], messages: [] });
+  const [mediaLibrary, setMediaLibrary] = useState([]);
+  const [mediaModalOpen, setMediaModalOpen] = useState(false);
+  const [csvModalOpen, setCsvModalOpen] = useState(false);
+  const [csvText, setCsvText] = useState('');
+  const [csvReport, setCsvReport] = useState(null);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [staffList, setStaffList] = useState([]);
+  const [staffForm, setStaffForm] = useState({ name: '', email: '', password: '', role: 'staff' });
   const [couponForm, setCouponForm] = useState({
     code: '',
     discount_type: 'percent',
@@ -770,7 +898,9 @@ export default function AdminPage() {
   });
   const [pwSaving, setPwSaving] = useState(false);
 
-  const isAdmin = user?.role === 'admin';
+  const userRole = String(user?.role || '').toLowerCase();
+  const isOwner = userRole === 'admin' || userRole === 'owner';
+  const isAdmin = isOwner || userRole === 'staff';
 
   const loadAll = async () => {
     try {
@@ -791,9 +921,19 @@ export default function AdminPage() {
       setCollections(cols || []);
       setOrders(ords || []);
       setSettingsForm(sett || {});
+      setSettingsDirty(false);
       setCoupons(coups || []);
       setCustomers(custs || []);
       setEngagement(eng || { subscribers: [], messages: [] });
+      if (isOwner) {
+        Promise.all([
+          apiRequest('/admin/audit-logs').catch(() => []),
+          apiRequest('/admin/staff').catch(() => []),
+        ]).then(([logs, staff]) => {
+          setAuditLogs(logs || []);
+          setStaffList(staff || []);
+        });
+      }
 
       let parsedBanners = [];
       let hasExplicitHeroJson = false;
@@ -1084,14 +1224,14 @@ export default function AdminPage() {
   };
 
   const handleSaveSettings = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     const first = banners[0] || {};
     const payload = {
       ...settingsForm,
-      hero_banners_json: JSON.stringify(banners),
-      mid_banners_json: JSON.stringify(midBanners.slice(0, 3)),
+      hero_banners_json: JSON.stringify(banners.slice(0, 20)),
+      mid_banners_json: JSON.stringify(midBanners.slice(0, 12)),
       hero_mode: first.mode || 'split',
-      hero_image: first.image || '/assets/hero-mows-banner.jpg',
+      hero_image: first.desktop_image || first.image || '/assets/hero-mows-banner.jpg',
       hero_bg_color: first.bg_color || '#FDF7EB',
       hero_bg_image: first.bg_image || '',
       hero_show_logo: first.show_logo !== false ? '1' : '0',
@@ -1109,28 +1249,39 @@ export default function AdminPage() {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
+    setSettingsDirty(false);
     await refreshStorefront();
+    await loadAll();
     showToast('Store settings & banners saved!');
   };
 
   const updateBanner = (idx, patch) => {
+    setSettingsDirty(true);
     setBanners((prev) => prev.map((b, i) => (i === idx ? { ...b, ...patch } : b)));
   };
 
   const addBanner = () => {
-    if (banners.length >= 5) {
-      setError('Maximum 5 home carousel slides allowed.');
+    const activeCount = banners.filter((b) => b.enabled !== false).length;
+    if (activeCount >= 10) {
+      setError('Maximum 10 active home hero slides allowed. Mark an old slide hidden first.');
       return;
     }
+    setSettingsDirty(true);
     setBanners((prev) => [
       ...prev,
       {
         id: 'banner-' + Date.now(),
-        title: 'Year-End Sale / Offer Banner',
+        title: `Hero Slide ${prev.length + 1}`,
         enabled: true,
         mode: 'full_banner',
-        fit_mode: 'contain',
+        fit_mode: 'cover',
         image: '/assets/theme/mega-sale-banner.png',
+        desktop_image: '/assets/theme/mega-sale-banner.png',
+        mobile_image: '',
+        alt_text: '',
+        focal_point: 'center',
+        start_at: '',
+        end_at: '',
         bg_color: '#FDF7EB',
         bg_image: '',
         show_logo: true,
@@ -1148,27 +1299,100 @@ export default function AdminPage() {
   };
 
   const updateMidBanner = (idx, patch) => {
+    setSettingsDirty(true);
     setMidBanners((prev) => prev.map((b, i) => (i === idx ? { ...b, ...patch } : b)));
   };
 
   const addMidBanner = () => {
-    if (midBanners.length >= 3) {
-      setError('Maximum 3 middle carousel banners allowed.');
+    const activeCount = midBanners.filter((b) => b.enabled !== false).length;
+    if (activeCount >= 5) {
+      setError('Maximum 5 active middle carousel banners allowed. Mark an old slide hidden first.');
       return;
     }
+    setSettingsDirty(true);
     setMidBanners((prev) => [
       ...prev,
       {
         id: 'mid-' + Date.now(),
         title: `Mid Promo Slide ${prev.length + 1}`,
         enabled: true,
-        fit_mode: 'contain',
+        fit_mode: 'cover',
         image: '/assets/theme/mega-sale-banner.png',
+        desktop_image: '/assets/theme/mega-sale-banner.png',
+        mobile_image: '',
+        alt_text: '',
+        focal_point: 'center',
+        start_at: '',
+        end_at: '',
         primary_btn_link: '/shop?on_sale=1',
         offer_product_ids: [],
         offer_title: 'Special MOWS Picks',
       },
     ]);
+  };
+
+  const openMediaLibrary = async () => {
+    try {
+      const items = await apiRequest('/admin/media');
+      setMediaLibrary(items || []);
+      setMediaModalOpen(true);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDuplicateProduct = (p) => {
+    const clone = {
+      ...p,
+      id: null,
+      sku: `${p.sku}-COPY`,
+      slug: '',
+      name: `${p.name} (Copy)`,
+      variants: (p.variants || []).map((v, i) => ({ ...v, id: null, sku: `${p.sku}-COPY-${i + 1}` })),
+    };
+    setEditingProduct(clone);
+  };
+
+  const handleExportProductsCsv = async () => {
+    try {
+      const data = await apiRequest('/admin/products/export');
+      const blob = new Blob([data.csv || ''], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `mows-products-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      showToast(`Exported ${data.count || 0} products to CSV!`);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDownloadCsvTemplate = () => {
+    const header =
+      'sku,name,category,collection_slug,mrp,price,status,age_range,is_new_arrival,is_best_seller,is_featured,variant_sizes,variant_stocks,variant_prices,colours,short_description,description,fabric_composition,care_instructions,main_image,hover_image,detail_image';
+    const sample =
+      'MWOS-099,MWOS Sample Cotton Tee,T-Shirts,mini-rebels,999,799,active,4-16 years,1,0,1,4-8Y|9-12Y|13-16Y,4|3|3,799|899|999,Royal Navy,Soft breathable everyday tee,Comfortable Korean-inspired fit for boys aged 4-16,100% Cotton 220 GSM,Machine wash cold,/assets/products/mini-rebels-tee.jpg,/assets/categories/tshirts.jpg,/assets/quality/fabric-stories.jpg';
+    const blob = new Blob([`${header}\n${sample}`], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'mows-products-import-template.csv';
+    a.click();
+  };
+
+  const handleImportProductsCsv = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiRequest('/admin/products/import', {
+        method: 'POST',
+        body: JSON.stringify({ csv: csvText }),
+      });
+      setCsvReport(res);
+      await loadAll();
+      await refreshStorefront();
+      showToast(`CSV Import complete: ${res.created} created, ${res.updated} updated.`);
+    } catch (err) {
+      setError(err.message);
+    }
   };
 
   const handleAddCoupon = async (e) => {
@@ -1194,42 +1418,140 @@ export default function AdminPage() {
   if (!isAdmin) {
     return (
       <div className="max-w-md mx-auto px-4 py-14">
-        <form onSubmit={handleAdminLogin} className="bg-white rounded-3xl border border-[#09226C]/10 p-8 space-y-4 shadow-xs">
+        <div className="bg-white rounded-3xl border border-[#09226C]/10 p-8 space-y-4 shadow-xs">
           <div className="flex items-center gap-2">
             <Lock className="w-5 h-5 text-[#FEB50D]" />
             <h1 className="font-display text-3xl text-[#09226C]">MOWS Store Admin</h1>
           </div>
-          <p className="text-xs text-[#09226C]/70">
-            Sign in with your store owner credentials to manage products, categories, collections, orders, banners &amp; settings.
-          </p>
-          <div>
-            <label className="block text-xs font-bold mb-1">Admin Email</label>
-            <input
-              required
-              type="email"
-              value={loginForm.email}
-              onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
-              className="w-full rounded-xl border border-[#09226C]/20 px-3.5 py-2.5 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-bold mb-1">Password</label>
-            <input
-              required
-              type="password"
-              value={loginForm.password}
-              onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-              className="w-full rounded-xl border border-[#09226C]/20 px-3.5 py-2.5 text-sm"
-            />
-          </div>
-          {loginError && <p className="text-xs text-red-600">{loginError}</p>}
-          <button
-            type="submit"
-            className="w-full py-3 rounded-full bg-[#09226C] text-white font-bold text-sm cursor-pointer"
-          >
-            Sign In to Admin
-          </button>
-        </form>
+
+          {!resetMode ? (
+            <form onSubmit={handleAdminLogin} className="space-y-4">
+              <p className="text-xs text-[#09226C]/70">
+                Sign in with your Owner or Staff credentials to manage products, categories, orders &amp; banners.
+              </p>
+              <div>
+                <label className="block text-xs font-bold mb-1">Admin Email</label>
+                <input
+                  required
+                  type="email"
+                  value={loginForm.email}
+                  onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
+                  placeholder="Enter admin email"
+                  className="w-full rounded-xl border border-[#09226C]/20 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">Password</label>
+                <input
+                  required
+                  type="password"
+                  value={loginForm.password}
+                  onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+                  placeholder="Enter password"
+                  className="w-full rounded-xl border border-[#09226C]/20 px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              {loginError && <p className="text-xs text-red-600">{loginError}</p>}
+              <button
+                type="submit"
+                className="w-full py-3 rounded-full bg-[#09226C] text-white font-bold text-sm cursor-pointer"
+              >
+                Sign In to Admin
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setResetMode(true);
+                  setLoginError('');
+                }}
+                className="w-full text-center text-xs font-bold text-[#09226C] underline cursor-pointer"
+              >
+                Forgot Admin Password? Reset via Email OTP
+              </button>
+            </form>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-[#09226C]/70">
+                Enter your registered admin email to receive a 6-digit password reset OTP.
+              </p>
+              <input
+                type="email"
+                placeholder="Admin Email"
+                value={resetForm.email}
+                onChange={(e) => setResetForm({ ...resetForm, email: e.target.value })}
+                className="w-full rounded-xl border border-[#09226C]/20 px-3.5 py-2.5 text-sm"
+              />
+              {!resetOtpSent ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      setLoginError('');
+                      await apiRequest('/auth/forgot-password', {
+                        method: 'POST',
+                        body: JSON.stringify({ email: resetForm.email }),
+                      });
+                      setResetOtpSent(true);
+                    } catch (err) {
+                      setLoginError(err.message);
+                    }
+                  }}
+                  className="w-full py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer"
+                >
+                  Send Reset OTP
+                </button>
+              ) : (
+                <>
+                  <input
+                    placeholder="6-Digit OTP"
+                    value={resetForm.otp}
+                    onChange={(e) => setResetForm({ ...resetForm, otp: e.target.value })}
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3.5 py-2.5 text-sm"
+                  />
+                  <input
+                    type="password"
+                    placeholder="New Password (min 8 chars)"
+                    value={resetForm.new_password}
+                    onChange={(e) => setResetForm({ ...resetForm, new_password: e.target.value })}
+                    className="w-full rounded-xl border border-[#09226C]/20 px-3.5 py-2.5 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        setLoginError('');
+                        await apiRequest('/auth/reset-password', {
+                          method: 'POST',
+                          body: JSON.stringify(resetForm),
+                        });
+                        setResetMode(false);
+                        setResetOtpSent(false);
+                        setLoginForm({ email: resetForm.email, password: '' });
+                      } catch (err) {
+                        setLoginError(err.message);
+                      }
+                    }}
+                    className="w-full py-2.5 rounded-full bg-[#09226C] text-white font-bold text-xs cursor-pointer"
+                  >
+                    Reset Password &amp; Sign In
+                  </button>
+                </>
+              )}
+              {loginError && <p className="text-xs text-red-600">{loginError}</p>}
+              <button
+                type="button"
+                onClick={() => {
+                  setResetMode(false);
+                  setResetOtpSent(false);
+                  setLoginError('');
+                }}
+                className="w-full text-center text-xs text-[#09226C]/70 underline cursor-pointer"
+              >
+                ← Back to Sign In
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
@@ -1281,34 +1603,50 @@ export default function AdminPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl sm:text-4xl text-[#09226C]">MOWS Store Admin</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="font-display text-3xl sm:text-4xl text-[#09226C]">MOWS Store Admin</h1>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#FFF4D6] border border-[#FEB50D] text-[10px] font-extrabold uppercase text-[#09226C]">
+              {isOwner ? 'Owner Full Access' : 'Staff Access'}
+            </span>
+          </div>
           <p className="text-xs text-[#09226C]/70">
-            Manage products, categories, style collections, orders, banners, coupons &amp; customers without coding.
+            Manage products, categories, style collections, orders, banners &amp; media cleanly.
           </p>
         </div>
-        {notice && (
-          <span className="px-4 py-2 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-            {notice}
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={openMediaLibrary}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#09226C]/20 text-xs font-bold text-[#09226C] hover:border-[#09226C] cursor-pointer"
+          >
+            Media Library
+          </button>
+          {notice && (
+            <span className="px-4 py-2 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+              {notice}
+            </span>
+          )}
+        </div>
       </div>
 
       {error && (
         <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>
       )}
 
-      {/* 8 Admin Tabs */}
+      {/* Admin Tabs (Role-Gated: Owner sees all; Staff sees catalog/orders/collections only) */}
       <div className="flex flex-wrap gap-2">
         {[
-          { id: 'overview', label: 'Overview', icon: BarChart3 },
-          { id: 'products', label: 'Products & Stock', icon: ShoppingBag },
-          { id: 'categories', label: 'Categories', icon: FolderKanban },
-          { id: 'collections', label: 'Collections (Styles)', icon: Layers },
-          { id: 'orders', label: 'Orders', icon: Package },
-          { id: 'settings', label: 'Banners, Theme & Links', icon: Settings },
-          { id: 'coupons', label: 'Coupons', icon: Tag },
-          { id: 'engagement', label: 'Customers & Inbox', icon: Users },
-        ].map(({ id, label, icon: Icon }) => (
+          { id: 'overview', label: 'Overview', icon: BarChart3, ownerOnly: false },
+          { id: 'products', label: 'Products & Stock', icon: ShoppingBag, ownerOnly: false },
+          { id: 'categories', label: 'Categories', icon: FolderKanban, ownerOnly: false },
+          { id: 'collections', label: 'Collections (Styles)', icon: Layers, ownerOnly: false },
+          { id: 'orders', label: 'Orders', icon: Package, ownerOnly: false },
+          { id: 'settings', label: 'Banners, Theme & Security', icon: Settings, ownerOnly: true },
+          { id: 'coupons', label: 'Coupons', icon: Tag, ownerOnly: true },
+          { id: 'engagement', label: 'Customers & Inbox', icon: Users, ownerOnly: true },
+        ]
+          .filter((t) => !t.ownerOnly || isOwner)
+          .map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
@@ -1430,19 +1768,53 @@ export default function AdminPage() {
       )}
 
       {/* 2. Products */}
-      {tab === 'products' && (
+      {tab === 'products' && (() => {
+        const imgFreq = new Map();
+        products.forEach((pr) => {
+          (pr.images || []).forEach((im) => {
+            const u = (im?.image_url || '').trim();
+            if (u) imgFreq.set(u, (imgFreq.get(u) || 0) + 1);
+          });
+        });
+        return (
         <div className="space-y-4">
           <div className="flex flex-wrap justify-between items-center gap-3">
             <h2 className="font-display text-2xl text-[#09226C]">
               Catalogue ({filteredProducts.length} of {products.length})
             </h2>
-            <button
-              type="button"
-              onClick={() => setEditingProduct({ ...EMPTY_PRODUCT })}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> Add Product
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportProductsCsv}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-[#09226C]/20 text-[#09226C] font-bold text-xs cursor-pointer hover:border-[#09226C]"
+              >
+                <Download className="w-3.5 h-3.5" /> Export CSV
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadCsvTemplate}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-[#09226C]/20 text-[#09226C] font-bold text-xs cursor-pointer hover:border-[#09226C]"
+              >
+                Sample CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCsvReport(null);
+                  setCsvModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#09226C] text-white font-bold text-xs cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" /> Import CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingProduct({ ...EMPTY_PRODUCT })}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Add Product
+              </button>
+            </div>
           </div>
 
           <div className="bg-white rounded-2xl border border-[#09226C]/10 p-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1488,22 +1860,38 @@ export default function AdminPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#09226C]/10">
-                {filteredProducts.map((p) => (
+                {filteredProducts.map((p) => {
+                  const hasDupImg = (p.images || []).some((im) => (imgFreq.get((im?.image_url || '').trim()) || 0) > 1);
+                  return (
                   <tr key={p.id}>
                     <td className="p-3.5 font-mono text-xs">{p.sku}</td>
-                    <td className="p-3.5 font-semibold">{p.name}</td>
+                    <td className="p-3.5 font-semibold">
+                      <div>{p.name}</div>
+                      {hasDupImg && (
+                        <span className="inline-block mt-0.5 px-2 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                          ⚠ Duplicate image across products
+                        </span>
+                      )}
+                    </td>
                     <td className="p-3.5 text-xs">{p.collection_name}</td>
                     <td className="p-3.5 text-xs">{p.category}</td>
                     <td className="p-3.5 font-bold">{formatINR(p.price)}</td>
                     <td className="p-3.5">{p.total_stock}</td>
                     <td className="p-3.5 uppercase text-xs font-bold">{p.status}</td>
-                    <td className="p-3.5 flex gap-2">
+                    <td className="p-3.5 flex gap-1.5 items-center">
                       <button
                         type="button"
                         onClick={() => setEditingProduct({ ...p })}
                         className="px-3 py-1 rounded-full bg-[#09226C] text-white text-xs font-semibold cursor-pointer"
                       >
                         Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDuplicateProduct(p)}
+                        className="px-2.5 py-1 rounded-full border border-[#09226C]/25 text-[#09226C] text-xs font-semibold cursor-pointer hover:bg-[#FFF9EB]"
+                      >
+                        Copy
                       </button>
                       <button
                         type="button"
@@ -1515,12 +1903,14 @@ export default function AdminPage() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Product Modal (Portal renders cleanly above sticky Navbar) */}
       {editingProduct &&
@@ -1747,7 +2137,7 @@ export default function AdminPage() {
                     <input
                       value={editingProduct.age_range || ''}
                       onChange={(e) => setEditingProduct({ ...editingProduct, age_range: e.target.value })}
-                      placeholder="4–15 Years"
+                      placeholder="4–16 Years"
                       className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
                     />
                   </div>
@@ -1797,19 +2187,26 @@ export default function AdminPage() {
                   </div>
                   {(editingProduct.images || []).map((img, idx) => (
                     <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 rounded-xl bg-[#FFF9EB]/50 border border-[#09226C]/10">
-                      <select
-                        value={img.view_type || 'front'}
-                        onChange={(e) => {
-                          const next = [...editingProduct.images];
-                          next[idx] = { ...img, view_type: e.target.value };
-                          setEditingProduct({ ...editingProduct, images: next });
-                        }}
-                        className="sm:col-span-2 rounded-lg border border-[#09226C]/20 px-2 py-1.5 text-xs bg-white"
-                      >
-                        {['front', 'back', 'side', 'detail', 'model', 'lifestyle'].map((vt) => (
-                          <option key={vt} value={vt}>{vt}</option>
-                        ))}
-                      </select>
+                      <div className="sm:col-span-3 flex items-center gap-1.5">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                          idx === 0 ? 'bg-[#09226C] text-white' : idx === 1 ? 'bg-[#FEB50D] text-[#09226C]' : 'bg-white border border-[#09226C]/20 text-[#09226C]'
+                        }`}>
+                          {idx === 0 ? '1st: Main' : idx === 1 ? '2nd: Hover' : `#${idx + 1}: Detail`}
+                        </span>
+                        <select
+                          value={img.view_type || (idx === 0 ? 'model' : idx === 1 ? 'front' : 'detail')}
+                          onChange={(e) => {
+                            const next = [...editingProduct.images];
+                            next[idx] = { ...img, view_type: e.target.value };
+                            setEditingProduct({ ...editingProduct, images: next });
+                          }}
+                          className="flex-1 min-w-0 rounded-lg border border-[#09226C]/20 px-1.5 py-1.5 text-xs bg-white"
+                        >
+                          {['model', 'front', 'detail', 'back', 'side', 'lifestyle'].map((vt) => (
+                            <option key={vt} value={vt}>{vt}</option>
+                          ))}
+                        </select>
+                      </div>
                       <input
                         placeholder="Image URL"
                         value={img.image_url || ''}
@@ -1818,10 +2215,24 @@ export default function AdminPage() {
                           next[idx] = { ...img, image_url: e.target.value };
                           setEditingProduct({ ...editingProduct, images: next });
                         }}
-                        className="sm:col-span-6 min-w-0 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+                        className="sm:col-span-5 min-w-0 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
                       />
-                      <div className="sm:col-span-4 flex items-center justify-between sm:justify-end gap-2">
-                        <label className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer">
+                      <div className="sm:col-span-4 flex items-center justify-between sm:justify-end gap-1.5">
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            title="Move image earlier"
+                            onClick={() => {
+                              const next = [...editingProduct.images];
+                              [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                              setEditingProduct({ ...editingProduct, images: next });
+                            }}
+                            className="px-2 py-1 rounded-lg border border-[#09226C]/20 text-xs font-bold bg-white cursor-pointer"
+                          >
+                            ↑
+                          </button>
+                        )}
+                        <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer">
                           <Upload className="w-3.5 h-3.5" /> Upload
                           <input
                             type="file"
@@ -1858,7 +2269,7 @@ export default function AdminPage() {
                 {/* Variants */}
                 <div className="space-y-2.5 pt-2 border-t border-[#09226C]/10">
                   <div className="flex justify-between items-center">
-                    <span className="text-xs font-bold uppercase">Size &amp; Colour Variants</span>
+                    <span className="text-xs font-bold uppercase">Size/Age Variants, Stock &amp; Variant Price (₹)</span>
                     <button
                       type="button"
                       onClick={() =>
@@ -1866,7 +2277,7 @@ export default function AdminPage() {
                           ...editingProduct,
                           variants: [
                             ...(editingProduct.variants || []),
-                            { sku: '', color_name: 'Royal Navy', color_hex: '#09226C', size: '10-11Y', stock_qty: 10 },
+                            { sku: '', color_name: 'Royal Navy', color_hex: '#09226C', size: '10-11Y', stock_qty: 10, price_override: '' },
                           ],
                         })
                       }
@@ -1885,7 +2296,7 @@ export default function AdminPage() {
                           next[idx] = { ...v, color_name: e.target.value };
                           setEditingProduct({ ...editingProduct, variants: next });
                         }}
-                        className="col-span-2 sm:col-span-4 min-w-0 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+                        className="col-span-2 sm:col-span-3 min-w-0 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
                       />
                       <input
                         type="color"
@@ -1895,10 +2306,10 @@ export default function AdminPage() {
                           next[idx] = { ...v, color_hex: e.target.value };
                           setEditingProduct({ ...editingProduct, variants: next });
                         }}
-                        className="sm:col-span-2 h-8 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
+                        className="sm:col-span-1 h-8 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
                       />
                       <input
-                        placeholder="Size (e.g. 6-7Y)"
+                        placeholder="Age/Size (e.g. 8-9Y)"
                         value={v.size}
                         onChange={(e) => {
                           const next = [...editingProduct.variants];
@@ -1909,6 +2320,18 @@ export default function AdminPage() {
                       />
                       <input
                         type="number"
+                        placeholder="Price ₹ (optional)"
+                        title="Optional age/size specific price override (INR)"
+                        value={v.price_override ?? ''}
+                        onChange={(e) => {
+                          const next = [...editingProduct.variants];
+                          next[idx] = { ...v, price_override: e.target.value === '' ? null : Number(e.target.value) };
+                          setEditingProduct({ ...editingProduct, variants: next });
+                        }}
+                        className="sm:col-span-2 min-w-0 rounded-lg border border-[#09226C]/20 px-2 py-1.5 text-xs bg-white"
+                      />
+                      <input
+                        type="number"
                         placeholder="Stock"
                         value={v.stock_qty}
                         onChange={(e) => {
@@ -1916,7 +2339,7 @@ export default function AdminPage() {
                           next[idx] = { ...v, stock_qty: Number(e.target.value) };
                           setEditingProduct({ ...editingProduct, variants: next });
                         }}
-                        className="sm:col-span-2 min-w-0 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+                        className="sm:col-span-2 min-w-0 rounded-lg border border-[#09226C]/20 px-2 py-1.5 text-xs bg-white"
                       />
                       <button
                         type="button"
@@ -2509,20 +2932,20 @@ export default function AdminPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#09226C]/10 pb-3">
               <div>
                 <h2 className="font-display text-2xl text-[#09226C]">
-                  Hero &amp; Promotional Campaign Banners ({banners.filter((b) => b.enabled !== false).length}/5 Active)
+                  Hero &amp; Promotional Campaign Banners ({banners.filter((b) => b.enabled !== false).length}/10 Active · {banners.length} saved)
                 </h2>
                 <p className="text-xs text-[#09226C]/65">
-                  Supports up to 5 slides. If you enable 2, only 2 display. Leave link blank for display-only banners.{' '}
-                  <span className="font-semibold text-[#09226C]">Suggested: {SUGGESTED_MEDIA.HERO_CAROUSEL}</span> — any uploaded size auto-optimizes cleanly.
+                  Up to 10 active slides displayed (drafts/inactive do not use active slots). Upload separate Desktop &amp; Mobile artwork cleanly.{' '}
+                  <span className="font-semibold text-[#09226C]">Suggested: {SUGGESTED_MEDIA.HERO_CAROUSEL}</span>
                 </p>
               </div>
-              {banners.length < 5 && (
+              {banners.filter((b) => b.enabled !== false).length < 10 && (
                 <button
                   type="button"
                   onClick={addBanner}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer"
                 >
-                  <Plus className="w-4 h-4" /> Add Banner Slide ({banners.length}/5)
+                  <Plus className="w-4 h-4" /> Add Banner Slide ({banners.filter((b) => b.enabled !== false).length}/10 Active)
                 </button>
               )}
             </div>
@@ -2596,32 +3019,100 @@ export default function AdminPage() {
                       </select>
                     </div>
 
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-bold mb-1">
-                        Banner Photo / Artwork{' '}
-                        <span className="font-normal text-[#09226C]/60">
-                          (Suggested: {SUGGESTED_MEDIA.HERO_CAROUSEL} · Auto-optimized)
-                        </span>
-                      </label>
-                      <div className="flex flex-wrap gap-2">
-                        <input
-                          value={banner.image || ''}
-                          onChange={(e) => updateBanner(idx, { image: e.target.value })}
-                          className="flex-1 min-w-[180px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
-                        />
-                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer">
-                          <Upload className="w-3.5 h-3.5" /> Upload
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) =>
-                              handleUploadImage(e.target.files?.[0], 'banners', (url) =>
-                                updateBanner(idx, { image: url })
-                              )
-                            }
-                          />
+                    <div className="sm:col-span-2 grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold mb-1">
+                          Desktop Banner Artwork (1920×760)
                         </label>
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            value={banner.desktop_image || banner.image || ''}
+                            onChange={(e) => updateBanner(idx, { desktop_image: e.target.value, image: e.target.value })}
+                            className="flex-1 min-w-[140px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                          />
+                          <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer">
+                            <Upload className="w-3.5 h-3.5" /> Desktop
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) =>
+                                handleUploadImage(e.target.files?.[0], 'banners', (url) =>
+                                  updateBanner(idx, { desktop_image: url, image: url })
+                                )
+                              }
+                            />
+                          </label>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold mb-1">
+                          Mobile Banner Artwork (1080×1350 optional)
+                        </label>
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            value={banner.mobile_image || ''}
+                            placeholder="Optional portrait mobile image URL"
+                            onChange={(e) => updateBanner(idx, { mobile_image: e.target.value })}
+                            className="flex-1 min-w-[140px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                          />
+                          <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#EAF2FE] border border-[#09226C]/25 text-xs font-bold cursor-pointer">
+                            <Upload className="w-3.5 h-3.5" /> Mobile
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) =>
+                                handleUploadImage(e.target.files?.[0], 'banners', (url) =>
+                                  updateBanner(idx, { mobile_image: url })
+                                )
+                              }
+                            />
+                          </label>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold mb-1">SEO Alt Text</label>
+                        <input
+                          value={banner.alt_text || ''}
+                          placeholder="Describe banner for Google & screen readers"
+                          onChange={(e) => updateBanner(idx, { alt_text: e.target.value })}
+                          className="w-full rounded-xl border border-[#09226C]/20 px-3 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Focal Point</label>
+                          <select
+                            value={banner.focal_point || 'center'}
+                            onChange={(e) => updateBanner(idx, { focal_point: e.target.value })}
+                            className="w-full rounded-xl border border-[#09226C]/20 px-2 py-1.5 text-xs bg-white"
+                          >
+                            <option value="center">Center</option>
+                            <option value="top">Top / Face</option>
+                            <option value="bottom">Bottom</option>
+                            <option value="left">Left</option>
+                            <option value="right">Right</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">Start Date</label>
+                          <input
+                            type="date"
+                            value={banner.start_at || ''}
+                            onChange={(e) => updateBanner(idx, { start_at: e.target.value })}
+                            className="w-full rounded-xl border border-[#09226C]/20 px-2 py-1.5 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold mb-1">End Date</label>
+                          <input
+                            type="date"
+                            value={banner.end_at || ''}
+                            onChange={(e) => updateBanner(idx, { end_at: e.target.value })}
+                            className="w-full rounded-xl border border-[#09226C]/20 px-2 py-1.5 text-xs"
+                          />
+                        </div>
                       </div>
                     </div>
 
@@ -2826,11 +3317,11 @@ export default function AdminPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#09226C]/10 pb-3">
               <div>
                 <h2 className="font-display text-2xl text-[#09226C]">
-                  Middle Promotional Carousel (Below Shop by Category · {midBanners.filter((b) => b.enabled !== false).length}/3 Active)
+                  Middle Promotional Carousel (Below Shop by Category · {midBanners.filter((b) => b.enabled !== false).length}/5 Active)
                 </h2>
                 <p className="text-xs text-[#09226C]/65">
-                  Controls the wide promotional banner carousel shown right below Shop by Category (up to 3 slides). Toggle off below or uncheck all slides to completely hide this section.{' '}
-                  <span className="font-semibold text-[#09226C]">Suggested: {SUGGESTED_MEDIA.MID_CAROUSEL}</span> — any uploaded size auto-optimizes cleanly.
+                  Up to 5 active slides below Shop by Category (inactive drafts do not block slots).{' '}
+                  <span className="font-semibold text-[#09226C]">Suggested: {SUGGESTED_MEDIA.MID_CAROUSEL}</span>
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -2848,13 +3339,13 @@ export default function AdminPage() {
                   />
                   {settingsForm.show_mid_banner !== '0' ? 'Section Visible on Homepage' : 'Section Disabled (Hidden)'}
                 </label>
-                {midBanners.length < 3 && (
+                {midBanners.filter((b) => b.enabled !== false).length < 5 && (
                   <button
                     type="button"
                     onClick={addMidBanner}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer"
                   >
-                    <Plus className="w-4 h-4" /> Add Middle Slide ({midBanners.length}/3)
+                    <Plus className="w-4 h-4" /> Add Middle Slide ({midBanners.filter((b) => b.enabled !== false).length}/5 Active)
                   </button>
                 )}
               </div>
@@ -2908,6 +3399,19 @@ export default function AdminPage() {
                       )}
                       <button
                         type="button"
+                        onClick={() =>
+                          setMidBanners((prev) => {
+                            const next = [...prev];
+                            next.splice(idx + 1, 0, { ...mb, id: 'mid-' + Date.now(), enabled: false });
+                            return next;
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-full border border-[#09226C]/20 font-bold cursor-pointer"
+                      >
+                        Duplicate
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setMidBanners((prev) => prev.filter((_, i) => i !== idx))}
                         className="px-2.5 py-1 rounded-full text-red-600 border border-red-200 font-bold cursor-pointer"
                       >
@@ -2917,40 +3421,93 @@ export default function AdminPage() {
                   </div>
 
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start">
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-bold mb-1">
-                        Middle Banner Artwork{' '}
-                        <span className="font-normal text-[#09226C]/60">
-                          (Suggested: {SUGGESTED_MEDIA.MID_CAROUSEL} · Auto-optimized)
-                        </span>
-                      </label>
-                      <div className="flex flex-wrap gap-2 items-center">
-                        {mb.image && (
-                          <img
-                            src={mb.image}
-                            alt={mb.title}
-                            className="w-24 h-10 rounded-lg object-contain border border-[#09226C]/15 bg-[#FFF9EB] shrink-0"
-                          />
-                        )}
-                        <input
-                          value={mb.image || ''}
-                          onChange={(e) => updateMidBanner(idx, { image: e.target.value })}
-                          className="flex-1 min-w-[160px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
-                        />
-                        <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer shrink-0">
-                          <Upload className="w-3.5 h-3.5" /> Upload
+                    <div className="sm:col-span-2 grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold mb-1">Desktop Artwork (1920×760)</label>
+                        <div className="flex flex-wrap gap-2 items-center">
+                          {(mb.desktop_image || mb.image) && (
+                            <img
+                              src={mb.desktop_image || mb.image}
+                              alt={mb.alt_text || mb.title}
+                              className="w-20 h-10 rounded-lg object-cover border border-[#09226C]/15 bg-[#FFF9EB] shrink-0"
+                            />
+                          )}
                           <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) =>
-                              handleUploadImage(e.target.files?.[0], 'banners', (url) =>
-                                updateMidBanner(idx, { image: url })
-                              )
-                            }
+                            value={mb.desktop_image || mb.image || ''}
+                            onChange={(e) => updateMidBanner(idx, { desktop_image: e.target.value, image: e.target.value })}
+                            className="flex-1 min-w-[120px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
                           />
-                        </label>
+                        </div>
                       </div>
+                      <div>
+                        <label className="block text-xs font-bold mb-1">Mobile Artwork (1080×1350 optional)</label>
+                        <div className="flex flex-wrap gap-2 items-center">
+                          <input
+                            value={mb.mobile_image || ''}
+                            placeholder="Optional mobile image URL"
+                            onChange={(e) => updateMidBanner(idx, { mobile_image: e.target.value })}
+                            className="flex-1 min-w-[120px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+                          />
+                          <label className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#EAF2FE] border border-[#09226C]/25 text-xs font-bold cursor-pointer">
+                            <Upload className="w-3.5 h-3.5" /> Mobile
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) =>
+                                handleUploadImage(e.target.files?.[0], 'banners', (url) =>
+                                  updateMidBanner(idx, { mobile_image: url })
+                                )
+                              }
+                            />
+                          </label>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold mb-1">SEO Alt Text</label>
+                        <input
+                          value={mb.alt_text || ''}
+                          placeholder="Alt text"
+                          onChange={(e) => updateMidBanner(idx, { alt_text: e.target.value })}
+                          className="w-full rounded-xl border border-[#09226C]/20 px-3 py-1.5 text-xs bg-white"
+                        />
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <select
+                          value={mb.focal_point || 'center'}
+                          onChange={(e) => updateMidBanner(idx, { focal_point: e.target.value })}
+                          className="rounded-xl border border-[#09226C]/20 px-2 py-1.5 text-xs bg-white"
+                        >
+                          <option value="center">Focus: Center</option>
+                          <option value="top">Focus: Top</option>
+                          <option value="bottom">Focus: Bottom</option>
+                        </select>
+                        <input
+                          type="date"
+                          value={mb.start_at || ''}
+                          onChange={(e) => updateMidBanner(idx, { start_at: e.target.value })}
+                          className="rounded-xl border border-[#09226C]/20 px-2 py-1.5 text-xs bg-white"
+                        />
+                        <input
+                          type="date"
+                          value={mb.end_at || ''}
+                          onChange={(e) => updateMidBanner(idx, { end_at: e.target.value })}
+                          className="rounded-xl border border-[#09226C]/20 px-2 py-1.5 text-xs bg-white"
+                        />
+                      </div>
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer w-fit">
+                        <Upload className="w-3.5 h-3.5" /> Upload Desktop Artwork
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) =>
+                            handleUploadImage(e.target.files?.[0], 'banners', (url) =>
+                              updateMidBanner(idx, { desktop_image: url, image: url })
+                            )
+                          }
+                        />
+                      </label>
                     </div>
 
                     <div>
@@ -3477,15 +4034,20 @@ export default function AdminPage() {
             </div>
           </div>
 
-          <button
-            type="submit"
-            className="px-7 py-3 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-sm cursor-pointer mows-btn-bounce"
-          >
-            Save Store Settings &amp; Banners
-          </button>
+          <div className="sticky bottom-3 z-30 flex flex-wrap items-center justify-between gap-3 bg-[#09226C] text-white rounded-2xl px-5 py-3 shadow-xl border border-[#FEB50D]/40">
+            <span className="text-xs font-bold">
+              {settingsDirty ? '● Unsaved banner or store settings changes' : 'All storefront settings & banners loaded'}
+            </span>
+            <button
+              type="submit"
+              className="px-6 py-2 rounded-full bg-[#FEB50D] text-[#09226C] font-extrabold text-xs sm:text-sm cursor-pointer hover:brightness-95"
+            >
+              Save Store Settings &amp; Banners
+            </button>
+          </div>
         </form>
 
-        {/* Admin Login Security: Change Password & Email */}
+        {/* Admin Login Security: Change Password & Email (Never display plain-text credentials) */}
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -3535,7 +4097,7 @@ export default function AdminPage() {
                 required
                 value={pwForm.current_password}
                 onChange={(e) => setPwForm({ ...pwForm, current_password: e.target.value })}
-                placeholder="MowsAdmin@2026"
+                placeholder="Enter your current password"
                 className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
               />
             </div>
@@ -3580,6 +4142,92 @@ export default function AdminPage() {
             {pwSaving ? 'Updating Password...' : 'Update Admin Password'}
           </button>
         </form>
+
+        {/* Owner Access: Staff Roles & Audit Trail */}
+        <div className="mt-6 grid lg:grid-cols-2 gap-6">
+          <div className="bg-white rounded-3xl border border-[#09226C]/15 p-6 space-y-4">
+            <div>
+              <h2 className="font-display text-2xl text-[#09226C]">Admin &amp; Staff Access Roles</h2>
+              <p className="text-xs text-[#09226C]/70">
+                Staff members can manage products, categories, styles &amp; orders, but cannot touch security settings, passwords, or payment configs.
+              </p>
+            </div>
+            <div className="space-y-2 text-xs">
+              {staffList.map((st) => (
+                <div key={st.id} className="flex items-center justify-between p-2.5 rounded-xl bg-[#FFF9EB]">
+                  <div>
+                    <span className="font-bold text-[#09226C]">{st.name}</span>{' '}
+                    <span className="text-[#09226C]/70">({st.email})</span>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold uppercase">
+                    {st.role}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="pt-2 border-t border-[#09226C]/10 grid sm:grid-cols-2 gap-2 text-xs">
+              <input
+                placeholder="Staff Name"
+                value={staffForm.name}
+                onChange={(e) => setStaffForm({ ...staffForm, name: e.target.value })}
+                className="rounded-xl border border-[#09226C]/20 px-3 py-2"
+              />
+              <input
+                type="email"
+                placeholder="Staff Email"
+                value={staffForm.email}
+                onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })}
+                className="rounded-xl border border-[#09226C]/20 px-3 py-2"
+              />
+              <input
+                type="password"
+                placeholder="Password (min 8 chars)"
+                value={staffForm.password}
+                onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })}
+                className="rounded-xl border border-[#09226C]/20 px-3 py-2"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await apiRequest('/admin/staff', { method: 'POST', body: JSON.stringify(staffForm) });
+                    setStaffForm({ name: '', email: '', password: '', role: 'staff' });
+                    await loadAll();
+                    showToast('Staff account added!');
+                  } catch (err) {
+                    setError(err.message);
+                  }
+                }}
+                className="rounded-xl bg-[#FEB50D] text-[#09226C] font-bold py-2 cursor-pointer"
+              >
+                + Add Staff Login
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-3xl border border-[#09226C]/15 p-6 space-y-3">
+            <h2 className="font-display text-2xl text-[#09226C]">Recent Admin Audit Log</h2>
+            <div className="space-y-2 max-h-64 overflow-y-auto text-xs">
+              {auditLogs.length === 0 ? (
+                <p className="text-[#09226C]/65">No recorded admin changes yet.</p>
+              ) : (
+                auditLogs.map((log, i) => (
+                  <div key={i} className="p-2.5 rounded-xl bg-[#FFF9EB]/80 border border-[#09226C]/10 flex justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-[#09226C]">{log.action}</span> ·{' '}
+                      <span className="font-mono">{log.target}</span>
+                      {log.details && <span className="text-[#09226C]/70 block">{log.details}</span>}
+                    </div>
+                    <span className="text-[10px] text-[#09226C]/60 shrink-0 text-right">
+                      {log.actor_email}<br />
+                      {String(log.created_at || '').slice(0, 16).replace('T', ' ')}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
         </>
       )}
 
@@ -3755,6 +4403,148 @@ export default function AdminPage() {
           </div>
         </div>
       )}
+
+      {/* Bulk CSV Product Import Modal */}
+      {csvModalOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[999] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <form
+              onSubmit={handleImportProductsCsv}
+              className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-[#09226C]/15"
+            >
+              <div className="px-6 py-4 border-b border-[#09226C]/10 flex items-center justify-between">
+                <h2 className="font-display text-2xl text-[#09226C]">Bulk Import Products (CSV)</h2>
+                <button
+                  type="button"
+                  onClick={() => setCsvModalOpen(false)}
+                  className="p-1.5 rounded-full hover:bg-[#FFF9EB] text-[#09226C] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-6 space-y-4 overflow-y-auto text-xs">
+                <p className="text-[#09226C]/75">
+                  Paste CSV rows or load a `.csv` file. Matching SKUs update cleanly without duplicating products; use pipe (`|`) for variant sizes, stocks &amp; prices (`4-8Y|9-12Y|13-16Y`).
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadCsvTemplate}
+                    className="px-3.5 py-1.5 rounded-full bg-[#FFF4D6] border border-[#FEB50D] font-bold text-[#09226C] cursor-pointer"
+                  >
+                    Download Sample CSV Template
+                  </button>
+                  <label className="px-3.5 py-1.5 rounded-full bg-[#09226C] text-white font-bold cursor-pointer">
+                    Choose .CSV File
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setCsvText(await file.text());
+                      }}
+                    />
+                  </label>
+                </div>
+                <textarea
+                  rows={8}
+                  required
+                  value={csvText}
+                  onChange={(e) => setCsvText(e.target.value)}
+                  placeholder="sku,name,category,collection_slug,mrp,price,..."
+                  className="w-full rounded-2xl border border-[#09226C]/20 p-3 font-mono text-[11px] bg-[#FFFDF8]"
+                />
+                {csvReport && (
+                  <div className="rounded-2xl border border-[#09226C]/15 bg-[#FFF9EB] p-3.5 space-y-2">
+                    <p className="font-bold text-[#09226C]">
+                      Result: {csvReport.created} created · {csvReport.updated} updated · {csvReport.errors?.length || 0} errors
+                    </p>
+                    {csvReport.errors?.length > 0 && (
+                      <ul className="space-y-1 text-red-700 max-h-32 overflow-y-auto">
+                        {csvReport.errors.map((er, i) => (
+                          <li key={i}>
+                            Row {er.row} ({er.sku}): {er.message}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="px-6 py-4 border-t border-[#09226C]/10 flex justify-end gap-2 bg-[#FFF9EB]/50">
+                <button
+                  type="button"
+                  onClick={() => setCsvModalOpen(false)}
+                  className="px-5 py-2 rounded-full border border-[#09226C]/25 bg-white text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2 rounded-full bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
+                >
+                  Run CSV Import
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* Media Library Modal */}
+      {mediaModalOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[999] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-[#09226C]/15">
+              <div className="px-6 py-4 border-b border-[#09226C]/10 flex items-center justify-between">
+                <h2 className="font-display text-2xl text-[#09226C]">Cloud Media Library ({mediaLibrary.length})</h2>
+                <button
+                  type="button"
+                  onClick={() => setMediaModalOpen(false)}
+                  className="p-1.5 rounded-full hover:bg-[#FFF9EB] text-[#09226C] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-6 overflow-y-auto grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                {mediaLibrary.map((m) => (
+                  <div key={m.id} className="rounded-2xl border border-[#09226C]/12 p-2 bg-[#FFF9EB]/50 space-y-1.5 text-[10px]">
+                    <img src={m.url} alt={m.original_name} className="w-full aspect-square object-cover rounded-xl bg-white" />
+                    <p className="font-bold truncate text-[#09226C]" title={m.original_name}>{m.original_name || m.url}</p>
+                    <div className="flex justify-between items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(m.url);
+                          showToast(`Copied ${m.url}`);
+                        }}
+                        className="px-2 py-0.5 rounded bg-[#09226C] text-white font-bold cursor-pointer"
+                      >
+                        Copy URL
+                      </button>
+                      {isOwner && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!confirm('Delete this uploaded image?')) return;
+                            await apiRequest(`/admin/media/${m.id}`, { method: 'DELETE' });
+                            openMediaLibrary();
+                          }}
+                          className="text-red-600 font-bold cursor-pointer"
+                        >
+                          Del
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

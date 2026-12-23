@@ -7,7 +7,7 @@ const TOPS_CHART = [
   { size: '8-9Y', age: '8–9 Years', chest: '31–32"', length: '21.5"', shoulder: '15.5"' },
   { size: '10-11Y', age: '10–11 Years', chest: '33–34"', length: '23.0"', shoulder: '16.5"' },
   { size: '12-13Y', age: '12–13 Years', chest: '35–36"', length: '24.5"', shoulder: '17.5"' },
-  { size: '14-15Y', age: '14–15 Years', chest: '37–38"', length: '26.0"', shoulder: '18.5"' },
+  { size: '14-16Y', age: '14–16 Years', chest: '37–39"', length: '26.5"', shoulder: '18.5"' },
 ];
 
 const BOTTOMS_CHART = [
@@ -16,21 +16,21 @@ const BOTTOMS_CHART = [
   { size: '8-9Y', age: '8–9 Years', waist: '23–24"', hip: '30"', inseam: '20.5"' },
   { size: '10-11Y', age: '10–11 Years', waist: '25–26"', hip: '32"', inseam: '23.0"' },
   { size: '12-13Y', age: '12–13 Years', waist: '27–28"', hip: '34"', inseam: '25.5"' },
-  { size: '14-15Y', age: '14–15 Years', waist: '29–30"', hip: '36"', inseam: '27.5"' },
+  { size: '14-16Y', age: '14–16 Years', waist: '29–31"', hip: '37"', inseam: '28.0"' },
 ];
 
 export default function SizeGuidePage() {
   const [tab, setTab] = useState('tops');
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-8">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-8 overflow-x-hidden">
       <div className="text-center max-w-2xl mx-auto">
         <div className="w-12 h-12 rounded-2xl bg-[#FEB50D] text-[#09226C] mx-auto flex items-center justify-center mb-3">
           <Ruler className="w-6 h-6" />
         </div>
         <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#09226C]">MOWS SIZE GUIDE</h1>
         <p className="text-sm text-[#09226C]/75 mt-2">
-          Find the right fit across our 4–7 yrs, 8–11 yrs, and 12–15 yrs age ranges using garment measurements.
+          Find the right fit across our 4–7 yrs, 8–11 yrs, and 12–16 yrs age ranges using garment measurements.
         </p>
       </div>
 
@@ -64,47 +64,47 @@ export default function SizeGuidePage() {
 
       <div className="bg-white rounded-3xl border border-[#09226C]/10 overflow-x-auto shadow-xs">
         {tab === 'tops' ? (
-          <table className="w-full text-sm text-left">
+          <table className="w-full text-xs sm:text-sm text-left">
             <thead className="bg-[#09226C] text-white">
               <tr>
-                <th className="px-5 py-3.5">Size</th>
-                <th className="px-5 py-3.5">Suggested Age</th>
-                <th className="px-5 py-3.5">Chest (Garment)</th>
-                <th className="px-5 py-3.5">Body Length</th>
-                <th className="px-5 py-3.5">Shoulder (Drop/Relaxed)</th>
+                <th className="px-3 sm:px-5 py-3">Size</th>
+                <th className="px-3 sm:px-5 py-3">Age</th>
+                <th className="px-3 sm:px-5 py-3">Chest</th>
+                <th className="px-3 sm:px-5 py-3">Length</th>
+                <th className="px-3 sm:px-5 py-3">Shoulder</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#09226C]/10">
               {TOPS_CHART.map((row) => (
                 <tr key={row.size} className="hover:bg-[#FFF9EB]">
-                  <td className="px-5 py-3.5 font-bold">{row.size}</td>
-                  <td className="px-5 py-3.5">{row.age}</td>
-                  <td className="px-5 py-3.5">{row.chest}</td>
-                  <td className="px-5 py-3.5">{row.length}</td>
-                  <td className="px-5 py-3.5">{row.shoulder}</td>
+                  <td className="px-3 sm:px-5 py-3 font-bold whitespace-nowrap">{row.size}</td>
+                  <td className="px-3 sm:px-5 py-3 whitespace-nowrap">{row.age}</td>
+                  <td className="px-3 sm:px-5 py-3 whitespace-nowrap">{row.chest}</td>
+                  <td className="px-3 sm:px-5 py-3 whitespace-nowrap">{row.length}</td>
+                  <td className="px-3 sm:px-5 py-3 whitespace-nowrap">{row.shoulder}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         ) : (
-          <table className="w-full text-sm text-left">
+          <table className="w-full text-xs sm:text-sm text-left">
             <thead className="bg-[#09226C] text-white">
               <tr>
-                <th className="px-5 py-3.5">Size</th>
-                <th className="px-5 py-3.5">Suggested Age</th>
-                <th className="px-5 py-3.5">Waist (Relaxed)</th>
-                <th className="px-5 py-3.5">Hip</th>
-                <th className="px-5 py-3.5">Inseam</th>
+                <th className="px-3 sm:px-5 py-3">Size</th>
+                <th className="px-3 sm:px-5 py-3">Age</th>
+                <th className="px-3 sm:px-5 py-3">Waist</th>
+                <th className="px-3 sm:px-5 py-3">Hip</th>
+                <th className="px-3 sm:px-5 py-3">Inseam</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#09226C]/10">
               {BOTTOMS_CHART.map((row) => (
                 <tr key={row.size} className="hover:bg-[#FFF9EB]">
-                  <td className="px-5 py-3.5 font-bold">{row.size}</td>
-                  <td className="px-5 py-3.5">{row.age}</td>
-                  <td className="px-5 py-3.5">{row.waist}</td>
-                  <td className="px-5 py-3.5">{row.hip}</td>
-                  <td className="px-5 py-3.5">{row.inseam}</td>
+                  <td className="px-3 sm:px-5 py-3 font-bold whitespace-nowrap">{row.size}</td>
+                  <td className="px-3 sm:px-5 py-3 whitespace-nowrap">{row.age}</td>
+                  <td className="px-3 sm:px-5 py-3 whitespace-nowrap">{row.waist}</td>
+                  <td className="px-3 sm:px-5 py-3 whitespace-nowrap">{row.hip}</td>
+                  <td className="px-3 sm:px-5 py-3 whitespace-nowrap">{row.inseam}</td>
                 </tr>
               ))}
             </tbody>

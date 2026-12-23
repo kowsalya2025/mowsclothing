@@ -86,7 +86,8 @@ export default function ChatWidget() {
     pathname === '/shop' ||
     pathname === '/new-arrivals' ||
     pathname === '/best-sellers' ||
-    pathname.startsWith('/collections');
+    pathname.startsWith('/collections') ||
+    pathname.startsWith('/product/');
 
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
@@ -320,8 +321,8 @@ export default function ChatWidget() {
       {/* Floating WhatsApp Enquiry + AI Chatbot Launchers (Visible on Every Page) */}
       {!open && (
         <div
-          className={`fixed right-3 sm:right-6 z-40 flex flex-col items-end gap-2.5 ${
-            hasMobileShopBar ? 'bottom-[70px] lg:bottom-6' : 'bottom-4 sm:bottom-6'
+          className={`fixed right-3 sm:right-6 z-40 flex flex-col items-end gap-2 ${
+            hasMobileShopBar ? 'bottom-[74px] lg:bottom-6' : 'bottom-4 sm:bottom-6'
           }`}
         >
           <a
