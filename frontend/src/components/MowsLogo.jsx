@@ -113,8 +113,8 @@ export default function MowsLogo({
         >
           S
         </text>
-        {/* — MOWS Kids Clothing — */}
-        <line x1="10" y1="61" x2="25" y2="61" stroke={subText} strokeWidth="1.8" strokeLinecap="round" />
+        {/* — Mows Kids Clothing — */}
+        <line x1="12" y1="61" x2="28" y2="61" stroke={subText} strokeWidth="1.8" strokeLinecap="round" />
         <text
           x="90"
           y="64.5"
@@ -122,11 +122,11 @@ export default function MowsLogo({
           fill={subText}
           fontFamily="Poppins, sans-serif"
           fontWeight="600"
-          fontSize="11.2"
+          fontSize="11.5"
         >
-          MOWS Kids Clothing
+          Mows Kids Clothing
         </text>
-        <line x1="155" y1="61" x2="170" y2="61" stroke={subText} strokeWidth="1.8" strokeLinecap="round" />
+        <line x1="152" y1="61" x2="168" y2="61" stroke={subText} strokeWidth="1.8" strokeLinecap="round" />
       </svg>
     </div>
   );
