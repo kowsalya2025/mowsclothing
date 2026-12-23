@@ -39,7 +39,7 @@ const SUGGESTED_MEDIA = {
   HERO_CAROUSEL: 'Desktop 1920 × 800 px (12:5 wide) · Mobile 1080 × 1350 px (4:5 optional)',
   MID_CAROUSEL: 'Desktop 1920 × 800 px (12:5 wide) · Mobile 1080 × 1350 px (4:5 optional)',
   CATEGORY_CAROUSEL: 'Desktop 1920 × 800 px (12:5 wide) · Mobile 1080 × 1350 px (4:5 optional)',
-  PRODUCT_PHOTO: '1000 × 1250 px (4:5 portrait) or 1000 × 1000 px (1:1 square)',
+  PRODUCT_PHOTO: '1000 × 1250 px (4:5 portrait, fixed product size)',
   CATEGORY_CARD: '960 × 1200 px (4:5 portrait · same on desktop & mobile, avoid wide banners)',
   STYLE_CARD: '960 × 1200 px (4:5 portrait · same on desktop & mobile, avoid wide banners)',
   LOOK_CARD: '1200 × 750 px (16:10 card · same on desktop & mobile)',
@@ -2608,16 +2608,21 @@ export default function AdminPage() {
                           ))}
                         </select>
                       </div>
-                      <input
-                        placeholder="Image URL"
-                        value={img.image_url || ''}
-                        onChange={(e) => {
-                          const next = [...editingProduct.images];
-                          next[idx] = { ...img, image_url: e.target.value };
-                          setEditingProduct({ ...editingProduct, images: next });
-                        }}
-                        className="sm:col-span-5 min-w-0 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
-                      />
+                      <div className="sm:col-span-5 min-w-0 space-y-1">
+                        <input
+                          placeholder="Image URL"
+                          value={img.image_url || ''}
+                          onChange={(e) => {
+                            const next = [...editingProduct.images];
+                            next[idx] = { ...img, image_url: e.target.value };
+                            setEditingProduct({ ...editingProduct, images: next });
+                          }}
+                          className="w-full rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+                        />
+                        {img.image_url && (
+                          <ImageFitStatus src={img.image_url} targetWidth={1000} targetHeight={1250} />
+                        )}
+                      </div>
                       <div className="sm:col-span-4 flex items-center justify-between sm:justify-end gap-1.5">
                         {idx > 0 && (
                           <button
@@ -2648,24 +2653,6 @@ export default function AdminPage() {
                             }
                           />
                         </label>
-                        <FrameFitButton
-                          label="Fit"
-                          onClick={() =>
-                            setFrameFitter({
-                              src: img.image_url,
-                              targetWidth: 1000,
-                              targetHeight: 1250,
-                              label: `Product Photo #${idx + 1} (${editingProduct.name || 'Product'})`,
-                              folder: 'products',
-                              defaultBg: '#FFFFFF',
-                              onApply: (url) => {
-                                const next = [...editingProduct.images];
-                                next[idx] = { ...img, image_url: url };
-                                setEditingProduct({ ...editingProduct, images: next });
-                              },
-                            })
-                          }
-                        />
                         {editingProduct.images.length > 1 && (
                           <button
                             type="button"
