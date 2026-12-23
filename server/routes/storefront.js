@@ -1,7 +1,7 @@
 const express = require('express');
 const { getDb, getConfig } = require('../db');
 const { sendSuccess, sendError } = require('../helpers/auth');
-const { hydrateProduct, getPreviewImagesForLink, attachProductPreviewImages, getSettingsMap } = require('../helpers/productHelper');
+const { hydrateProduct, getCatalogRules, getPreviewImagesForLink, attachProductPreviewImages, getSettingsMap } = require('../helpers/productHelper');
 
 const router = express.Router();
 
@@ -73,7 +73,10 @@ router.get('/storefront', async (req, res) => {
     });
 
     const categories = categoriesRaw.map((c) => ({ ...c, _id: undefined, id: Number(c.id) }));
-    const hydratedActive = activeProductsRaw.map((p) => hydrateProduct(p, colMap));
+    const catalogRules = getCatalogRules(settings, activeProductsRaw);
+    const hydratedActive = activeProductsRaw
+      .map((p) => hydrateProduct(p, colMap, catalogRules))
+      .filter((p) => !catalogRules.blockedGendersSet.has(String(p.gender || 'Boys').toLowerCase()));
     await attachProductPreviewImages(db, collections, categories, hydratedActive);
 
     const inStockHydrated = hydratedActive.filter((p) => p.primary_image && p.total_stock > 0);
@@ -197,6 +200,11 @@ router.get('/storefront', async (req, res) => {
       settings,
       collections,
       categories,
+      catalog_rules: {
+        age_categories: catalogRules.age_categories,
+        genders: catalogRules.genders,
+        auto_block_empty_ages: catalogRules.auto_block_empty_ages,
+      },
       section_previews: {
         shop_the_look: shopTheLookPreviews,
         customer_gallery: customerGalleryPreviews,

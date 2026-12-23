@@ -165,6 +165,7 @@ async function handleSaveProduct(req, res, productId = null) {
           color_hex: cleanString(v.color_hex || '#09226C', 20),
           size: cleanString(v.size || '6-7Y', 30),
           stock_qty: Math.max(0, Number(v.stock_qty || 0)),
+          is_blocked: Boolean(v.is_blocked),
           price_override:
             v.price_override !== undefined && v.price_override !== null && v.price_override !== ''
               ? Number(v.price_override)
@@ -196,6 +197,7 @@ async function handleSaveProduct(req, res, productId = null) {
       care_instructions: String(data.care_instructions || '').trim() || null,
       weight_grams: Math.max(50, Number(data.weight_grams || 250)),
       age_range: cleanString(data.age_range || '4–16 years', 60),
+      gender: cleanString(data.gender || 'Boys', 60) || 'Boys',
       is_new_arrival: data.is_new_arrival ? 1 : 0,
       is_featured: data.is_featured ? 1 : 0,
       is_best_seller: data.is_best_seller ? 1 : 0,
@@ -266,6 +268,7 @@ router.get('/admin/products/export', async (req, res) => {
       'mrp',
       'price',
       'status',
+      'gender',
       'age_range',
       'is_new_arrival',
       'is_best_seller',
@@ -296,6 +299,7 @@ router.get('/admin/products/export', async (req, res) => {
         p.compare_at_price ?? '',
         p.price ?? 0,
         p.status || 'active',
+        p.gender || 'Boys',
         p.age_range || '4–16 years',
         p.is_new_arrival ? 1 : 0,
         p.is_best_seller ? 1 : 0,
@@ -416,6 +420,7 @@ router.post('/admin/products/import', async (req, res) => {
         compare_at_price: mrp,
         fabric_composition: cleanString(getVal('fabric_composition') || existing?.fabric_composition || 'Soft Breathable Cotton', 180),
         care_instructions: cleanString(getVal('care_instructions') || existing?.care_instructions || '', 300) || null,
+        gender: cleanString(getVal('gender') || existing?.gender || 'Boys', 60) || 'Boys',
         age_range: cleanString(getVal('age_range') || existing?.age_range || '4–16 years', 60),
         is_new_arrival: getVal('is_new_arrival') !== '' ? (Number(getVal('is_new_arrival')) ? 1 : 0) : existing?.is_new_arrival ?? 1,
         is_best_seller: getVal('is_best_seller') !== '' ? (Number(getVal('is_best_seller')) ? 1 : 0) : existing?.is_best_seller ?? 0,

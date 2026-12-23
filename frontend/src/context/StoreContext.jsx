@@ -1,6 +1,13 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { apiRequest, getAuthToken, setAuthToken } from '../lib/api';
-import { FALLBACK_CATEGORIES, FALLBACK_COLLECTIONS, FALLBACK_PRODUCTS, FALLBACK_SETTINGS } from '../lib/fallbackData';
+import {
+  DEFAULT_AGE_CATEGORIES,
+  DEFAULT_GENDER_OPTIONS,
+  FALLBACK_CATEGORIES,
+  FALLBACK_COLLECTIONS,
+  FALLBACK_PRODUCTS,
+  FALLBACK_SETTINGS,
+} from '../lib/fallbackData';
 
 const StoreContext = createContext(null);
 
@@ -9,6 +16,11 @@ export function StoreProvider({ children }) {
   const [collections, setCollections] = useState(FALLBACK_COLLECTIONS);
   const [categories, setCategories] = useState(FALLBACK_CATEGORIES);
   const [sectionPreviews, setSectionPreviews] = useState({});
+  const [catalogRules, setCatalogRules] = useState({
+    age_categories: DEFAULT_AGE_CATEGORIES,
+    genders: DEFAULT_GENDER_OPTIONS,
+    auto_block_empty_ages: false,
+  });
   const [newArrivals, setNewArrivals] = useState(FALLBACK_PRODUCTS);
   const [featuredStyles, setFeaturedStyles] = useState(FALLBACK_PRODUCTS);
   const [recentlyPurchased, setRecentlyPurchased] = useState(FALLBACK_PRODUCTS);
@@ -85,6 +97,7 @@ export function StoreProvider({ children }) {
       if (data?.collections?.length) setCollections(data.collections);
       if (data?.categories?.length) setCategories(data.categories);
       if (data?.section_previews) setSectionPreviews(data.section_previews);
+      if (data?.catalog_rules) setCatalogRules(data.catalog_rules);
       if (data?.new_arrivals?.length) setNewArrivals(data.new_arrivals);
       if (data?.featured_styles?.length) setFeaturedStyles(data.featured_styles);
       if (data?.recently_purchased?.length) setRecentlyPurchased(data.recently_purchased);
@@ -180,6 +193,7 @@ export function StoreProvider({ children }) {
         collections,
         categories,
         sectionPreviews,
+        catalogRules,
         newArrivals,
         featuredStyles,
         recentlyPurchased,

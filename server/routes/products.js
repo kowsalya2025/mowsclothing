@@ -1,17 +1,21 @@
 const express = require('express');
 const { getDb } = require('../db');
 const { cleanString, sendSuccess, sendError } = require('../helpers/auth');
-const { hydrateProduct } = require('../helpers/productHelper');
+const { hydrateProduct, getCatalogRules, getSettingsMap } = require('../helpers/productHelper');
 
 const router = express.Router();
 
-const SIZE_ORDER = ['4-5Y', '6-7Y', '8-9Y', '10-11Y', '12-13Y', '14-15Y', '15-16Y'];
+const SIZE_ORDER = ['1-2Y', '2-3Y', '3-4Y', '4-5Y', '5-6Y', '6-7Y', '8-9Y', '10-11Y', '12-13Y', '14-15Y', '15-16Y'];
 
-const AGE_GROUP_SIZES = {
-  '4-6y': ['4-5Y', '6-7Y'],
-  '7-9y': ['6-7Y', '8-9Y'],
-  '10-12y': ['10-11Y', '12-13Y'],
-  '13-16y': ['12-13Y', '14-15Y', '15-16Y', '13-16Y'],
+const FALLBACK_AGE_GROUP_SIZES = {
+  '1-2y': ['1-2Y'],
+  '2-3y': ['2-3Y'],
+  '3-4y': ['3-4Y'],
+  '4-5y': ['4-5Y'],
+  '4-6y': ['4-5Y', '6-7Y', '4-8Y'],
+  '7-9y': ['6-7Y', '8-9Y', '9-12Y'],
+  '10-12y': ['10-11Y', '12-13Y', '9-12Y'],
+  '13-16y': ['12-13Y', '13-16Y', '14-15Y', '15-16Y'],
 };
 
 function normalizeCategoryLabel(val = '') {
@@ -52,14 +56,18 @@ function addDeduped(map, value, normalizer = (v) => cleanString(v, 120)) {
 router.get('/products', async (req, res) => {
   try {
     const db = await getDb();
-    const [allActive, collectionsRaw, recentOrders] = await Promise.all([
+    const [allActive, collectionsRaw, recentOrders, settings] = await Promise.all([
       db.collection('products').find({ status: 'active' }).toArray(),
       db.collection('collections').find({}).toArray(),
       db.collection('orders').find({ order_status: { $ne: 'cancelled' } }).sort({ id: -1 }).limit(20).toArray(),
+      getSettingsMap(db),
     ]);
 
     const colMap = new Map(collectionsRaw.map((c) => [Number(c.id), c]));
-    const hydratedAll = allActive.map((p) => hydrateProduct(p, colMap));
+    const catalogRules = getCatalogRules(settings, allActive);
+    const hydratedAll = allActive
+      .map((p) => hydrateProduct(p, colMap, catalogRules))
+      .filter((p) => !catalogRules.blockedGendersSet.has(String(p.gender || 'Boys').toLowerCase()));
 
     // Collect global catalog facets (normalized & deduplicated against free-text variations)
     const catMap = new Map();
@@ -160,13 +168,36 @@ router.get('/products', async (req, res) => {
     if (req.query.in_stock === '1') {
       items = items.filter((p) => Number(p.total_stock || 0) > 0);
     }
+    if (req.query.gender) {
+      const g = cleanString(req.query.gender, 60).toLowerCase();
+      if (catalogRules.blockedGendersSet.has(g)) {
+        items = [];
+      } else {
+        items = items.filter((p) => {
+          const pg = String(p.gender || 'Boys').toLowerCase();
+          if (g === 'boys' || g === 'girls') return pg === g || pg === 'unisex';
+          return pg === g;
+        });
+      }
+    }
     if (req.query.age_group) {
       const ageKey = cleanString(req.query.age_group, 30).toLowerCase();
-      const targetSizes = AGE_GROUP_SIZES[ageKey] || [];
-      if (targetSizes.length > 0) {
-        items = items.filter((p) =>
-          (p.variants || []).some((v) => targetSizes.includes(String(v.size || '').toUpperCase()) && Number(v.stock_qty) > 0)
+      const matchedAgeCat = catalogRules.age_categories.find((a) => a.id === ageKey);
+      if (matchedAgeCat?.effective_blocked) {
+        items = [];
+      } else {
+        const targetSizes = (matchedAgeCat?.sizes || FALLBACK_AGE_GROUP_SIZES[ageKey] || []).map((s) =>
+          String(s).toUpperCase().replace(/\s+/g, '')
         );
+        if (targetSizes.length > 0) {
+          items = items.filter((p) =>
+            (p.variants || []).some(
+              (v) =>
+                targetSizes.includes(String(v.size || '').toUpperCase().replace(/\s+/g, '')) &&
+                Number(v.stock_qty) > 0
+            )
+          );
+        }
       }
     }
     let searchQueryLower = '';
@@ -262,6 +293,8 @@ router.get('/products', async (req, res) => {
         fit_types: Array.from(fitMap.values()).sort(),
         sleeve_types: Array.from(sleeveMap.values()).sort(),
         neck_styles: Array.from(neckMap.values()).sort(),
+        genders: catalogRules.genders.filter((g) => !g.effective_blocked),
+        age_categories: catalogRules.age_categories.filter((a) => !a.effective_blocked),
       },
     });
   } catch (err) {
@@ -273,11 +306,12 @@ router.get('/products/:slug', async (req, res) => {
   try {
     const db = await getDb();
     const slug = cleanString(req.params.slug, 160);
-    const [doc, collectionsRaw, activeRaw, recentOrders] = await Promise.all([
+    const [doc, collectionsRaw, activeRaw, recentOrders, settings] = await Promise.all([
       db.collection('products').findOne({ slug, status: 'active' }),
       db.collection('collections').find({}).toArray(),
       db.collection('products').find({ status: 'active' }).toArray(),
       db.collection('orders').find({ order_status: { $ne: 'cancelled' } }).sort({ id: -1 }).limit(20).toArray(),
+      getSettingsMap(db),
     ]);
 
     if (!doc) {
@@ -285,8 +319,14 @@ router.get('/products/:slug', async (req, res) => {
     }
 
     const colMap = new Map(collectionsRaw.map((c) => [Number(c.id), c]));
-    const product = hydrateProduct(doc, colMap);
-    const allHydrated = activeRaw.map((p) => hydrateProduct(p, colMap));
+    const catalogRules = getCatalogRules(settings, activeRaw);
+    if (catalogRules.blockedGendersSet.has(String(doc.gender || 'Boys').toLowerCase())) {
+      return sendError(res, 'Product not found.', 404);
+    }
+    const product = hydrateProduct(doc, colMap, catalogRules);
+    const allHydrated = activeRaw
+      .map((p) => hydrateProduct(p, colMap, catalogRules))
+      .filter((p) => !catalogRules.blockedGendersSet.has(String(p.gender || 'Boys').toLowerCase()));
 
     const related = allHydrated
       .filter((p) => p.id !== product.id && (p.collection_id === product.collection_id || p.category === product.category))

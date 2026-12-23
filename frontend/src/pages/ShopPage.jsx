@@ -3,7 +3,9 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowUpDown, Check, ChevronLeft, ChevronRight, ChevronUp, Feather, Filter, Gem, Search, ShieldCheck, SlidersHorizontal, Smile, X } from 'lucide-react';
 import { apiRequest, formatINR } from '../lib/api';
 import {
+  DEFAULT_AGE_CATEGORIES,
   DEFAULT_CUSTOMER_GALLERY,
+  DEFAULT_GENDER_OPTIONS,
   DEFAULT_SHOP_THE_LOOK,
   DEFAULT_SUBCATEGORY_SHOWCASE,
   extractActiveBannerItems,
@@ -37,7 +39,7 @@ function getCategoryShowcaseKey(category = '') {
 export default function ShopPage({ mode = 'all' }) {
   const { slug: collectionParam } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { collections, categories, settings, sectionPreviews, recentlyPurchased, featuredStyles, cartCount, cartSavings, setCartOpen } = useStore();
+  const { collections, categories, settings, sectionPreviews, catalogRules, recentlyPurchased, featuredStyles, cartCount, cartSavings, setCartOpen } = useStore();
 
   const [products, setProducts] = useState([]);
   const [facets, setFacets] = useState({
@@ -47,6 +49,8 @@ export default function ShopPage({ mode = 'all' }) {
     fit_types: [],
     sleeve_types: [],
     neck_styles: [],
+    genders: [],
+    age_categories: [],
   });
   const [pagination, setPagination] = useState({ page: 1, total_pages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
@@ -72,6 +76,7 @@ export default function ShopPage({ mode = 'all' }) {
   const showcaseIdxParam = searchParams.get('showcase_idx') || '';
   const selectedSize = searchParams.get('size') || '';
   const selectedAgeGroup = searchParams.get('age_group') || '';
+  const selectedGender = searchParams.get('gender') || '';
   const inStockOnly = searchParams.get('in_stock') === '1';
   const selectedColor = searchParams.get('color') || '';
   const selectedFit = searchParams.get('fit_type') || '';
@@ -118,6 +123,7 @@ export default function ShopPage({ mode = 'all' }) {
     if (isOnSaleOnly) qs.set('on_sale', '1');
     if (selectedSize) qs.set('size', selectedSize);
     if (selectedAgeGroup) qs.set('age_group', selectedAgeGroup);
+    if (selectedGender) qs.set('gender', selectedGender);
     if (inStockOnly) qs.set('in_stock', '1');
     if (selectedColor) qs.set('color', selectedColor);
     if (selectedFit) qs.set('fit_type', selectedFit);
@@ -142,6 +148,8 @@ export default function ShopPage({ mode = 'all' }) {
           fit_types: data.facets?.fit_types || [],
           sleeve_types: data.facets?.sleeve_types || [],
           neck_styles: data.facets?.neck_styles || [],
+          genders: data.facets?.genders || [],
+          age_categories: data.facets?.age_categories || [],
         });
         setPagination(data.pagination || { page: 1, total_pages: 1, total: 0 });
       })
@@ -196,6 +204,7 @@ export default function ShopPage({ mode = 'all' }) {
     isOnSaleOnly,
     selectedSize,
     selectedAgeGroup,
+    selectedGender,
     inStockOnly,
     selectedColor,
     selectedFit,
@@ -389,7 +398,21 @@ export default function ShopPage({ mode = 'all' }) {
     ? activeCollectionObj.description || activeCollectionObj.tagline
     : activeCategoryObj?.tagline || 'Modern Korean-inspired kidswear crafted for everyday comfort (Ages 4–16).';
 
-  const activeAttrCount = [selectedSub, selectedSize, selectedAgeGroup, inStockOnly, selectedColor, selectedFit, selectedSleeve, selectedNeck, minPrice || maxPrice, search].filter(Boolean).length;
+  const activeAttrCount = [selectedSub, selectedSize, selectedAgeGroup, selectedGender, inStockOnly, selectedColor, selectedFit, selectedSleeve, selectedNeck, minPrice || maxPrice, search].filter(Boolean).length;
+
+  const activeAgeOptions = useMemo(() => {
+    const src = facets.age_categories?.length
+      ? facets.age_categories
+      : catalogRules?.age_categories || DEFAULT_AGE_CATEGORIES;
+    return src.filter((a) => !a.effective_blocked && a.enabled !== false);
+  }, [facets.age_categories, catalogRules]);
+
+  const activeGenderOptions = useMemo(() => {
+    const src = facets.genders?.length
+      ? facets.genders
+      : catalogRules?.genders || DEFAULT_GENDER_OPTIONS;
+    return src.filter((g) => !g.effective_blocked && g.enabled !== false);
+  }, [facets.genders, catalogRules]);
 
   const currentPriceKey = `${minPrice}|${maxPrice}`;
 
@@ -817,7 +840,7 @@ export default function ShopPage({ mode = 'all' }) {
             ))}
           </select>
 
-          {/* Age Group Filter */}
+          {/* Age Group Filter (Admin-controlled & stock-aware) */}
           <select
             value={selectedAgeGroup}
             onChange={(e) => updateFilter('age_group', e.target.value)}
@@ -826,12 +849,28 @@ export default function ShopPage({ mode = 'all' }) {
               selectedAgeGroup ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
             }`}
           >
-            <option value="">Age: 4–16Y</option>
-            <option value="4-6y">4–6 Years</option>
-            <option value="7-9y">7–9 Years</option>
-            <option value="10-12y">10–12 Years</option>
-            <option value="13-16y">13–16 Years</option>
+            <option value="">Age: All</option>
+            {activeAgeOptions.map((ag) => (
+              <option key={ag.id} value={ag.id}>{ag.label}</option>
+            ))}
           </select>
+
+          {/* Gender Filter (shown when multiple genders are enabled or selected) */}
+          {(activeGenderOptions.length > 1 || selectedGender) && (
+            <select
+              value={selectedGender}
+              onChange={(e) => updateFilter('gender', e.target.value)}
+              aria-label="Filter by Gender"
+              className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
+                selectedGender ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
+              }`}
+            >
+              <option value="">Gender: All</option>
+              {activeGenderOptions.map((g) => (
+                <option key={g.id} value={g.label}>{g.label}</option>
+              ))}
+            </select>
+          )}
 
           {/* In Stock Toggle */}
           <button

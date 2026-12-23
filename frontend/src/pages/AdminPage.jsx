@@ -21,11 +21,15 @@ import {
 import { useStore } from '../context/StoreContext';
 import { apiRequest, formatINR } from '../lib/api';
 import {
+  DEFAULT_AGE_CATEGORIES,
   DEFAULT_CUSTOMER_GALLERY,
+  DEFAULT_GENDER_OPTIONS,
   DEFAULT_HOMEPAGE_SECTION_ORDER,
   DEFAULT_SHOP_THE_LOOK,
   DEFAULT_SUBCATEGORY_SHOWCASE,
   HOMEPAGE_SECTION_META,
+  parseAgeCategories,
+  parseGenderOptions,
   parseJsonList,
   resolveHomepageSectionOrder,
 } from '../lib/fallbackData';
@@ -610,6 +614,7 @@ const EMPTY_PRODUCT = {
   name: '',
   collection_id: 1,
   category: 'Oversized T-Shirts',
+  gender: 'Boys',
   short_description: '',
   description: '',
   price: '799',
@@ -855,7 +860,7 @@ function OptionalShowcaseEditor({
 }
 
 export default function AdminPage() {
-  const { user, loginUser, refreshStorefront } = useStore();
+  const { user, loginUser, refreshStorefront, catalogRules } = useStore();
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
   const [loginError, setLoginError] = useState('');
   const [resetMode, setResetMode] = useState(false);
@@ -884,6 +889,9 @@ export default function AdminPage() {
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [csvText, setCsvText] = useState('');
   const [csvReport, setCsvReport] = useState(null);
+  const [catalogControlsOpen, setCatalogControlsOpen] = useState(false);
+  const [newAgeDraft, setNewAgeDraft] = useState({ label: '', size: '' });
+  const [newGenderDraft, setNewGenderDraft] = useState('');
   const [auditLogs, setAuditLogs] = useState([]);
   const [staffList, setStaffList] = useState([]);
   const [staffForm, setStaffForm] = useState({ name: '', email: '', password: '', role: 'staff' });
@@ -1819,6 +1827,13 @@ export default function AdminPage() {
               </button>
               <button
                 type="button"
+                onClick={() => setCatalogControlsOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#EAF2FA] border border-[#09226C]/20 text-[#09226C] font-bold text-xs cursor-pointer hover:bg-[#FEB50D]"
+              >
+                <Layers className="w-3.5 h-3.5" /> Age &amp; Gender Controls
+              </button>
+              <button
+                type="button"
                 onClick={() => setEditingProduct({ ...EMPTY_PRODUCT })}
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer"
               >
@@ -1826,6 +1841,253 @@ export default function AdminPage() {
               </button>
             </div>
           </div>
+
+          {catalogControlsOpen && (() => {
+            const ageList = parseAgeCategories(settingsForm.age_categories_json);
+            const genderList = parseGenderOptions(settingsForm.gender_options_json);
+            const liveSizeStock = new Map();
+            const liveGenderCount = new Map();
+            products.forEach((pr) => {
+              if (pr.status !== 'active') return;
+              let prAvail = 0;
+              (pr.variants || []).forEach((vr) => {
+                if (vr.is_blocked) return;
+                const q = Math.max(0, Number(vr.stock_qty || 0));
+                prAvail += q;
+                const k = String(vr.size || '').replace(/\s+/g, '').toUpperCase();
+                if (k) liveSizeStock.set(k, (liveSizeStock.get(k) || 0) + q);
+              });
+              const gk = String(pr.gender || 'Boys').trim().toLowerCase() || 'boys';
+              if (prAvail > 0) liveGenderCount.set(gk, (liveGenderCount.get(gk) || 0) + 1);
+            });
+            const updateAges = (next) =>
+              setSettingsForm((prev) => ({ ...prev, age_categories_json: JSON.stringify(next) }));
+            const updateGenders = (next) =>
+              setSettingsForm((prev) => ({ ...prev, gender_options_json: JSON.stringify(next) }));
+
+            const saveCatalogControls = async () => {
+              try {
+                await apiRequest('/admin/settings', {
+                  method: 'PUT',
+                  body: JSON.stringify({
+                    age_categories_json: JSON.stringify(ageList),
+                    gender_options_json: JSON.stringify(genderList),
+                    auto_block_empty_ages: settingsForm.auto_block_empty_ages === '1' ? '1' : '0',
+                  }),
+                });
+                await refreshStorefront();
+                await loadAll();
+                showToast('Age categories & gender rules saved!');
+              } catch (err) {
+                setError(err.message);
+              }
+            };
+
+            return (
+              <div className="bg-white rounded-3xl border border-[#09226C]/15 p-4 sm:p-5 space-y-4 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#09226C]/10 pb-3">
+                  <div>
+                    <h3 className="font-display text-xl text-[#09226C]">
+                      Age Categories &amp; Gender Access Controls
+                    </h3>
+                    <p className="text-[11px] text-[#09226C]/65">
+                      Add toddler or kids ages (e.g. 1-2Y, 2-3Y, 3-4Y, 4-5Y), block any age when out of stock, and enable Boys / Girls / Unisex options.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="inline-flex items-center gap-2 text-xs font-bold text-[#09226C] bg-[#FFF9EB] px-3 py-1.5 rounded-full border border-[#FEB50D]/60 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={settingsForm.auto_block_empty_ages === '1'}
+                        onChange={(e) =>
+                          setSettingsForm((prev) => ({
+                            ...prev,
+                            auto_block_empty_ages: e.target.checked ? '1' : '0',
+                          }))
+                        }
+                        className="accent-[#09226C]"
+                      />
+                      Auto-block ages with 0 stock
+                    </label>
+                    <button
+                      type="button"
+                      onClick={saveCatalogControls}
+                      className="px-4 py-1.5 rounded-full bg-[#09226C] text-white text-xs font-bold hover:bg-[#FEB50D] hover:text-[#09226C] cursor-pointer"
+                    >
+                      Save Age &amp; Gender Controls
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid lg:grid-cols-12 gap-4">
+                  {/* Age Categories Column */}
+                  <div className="lg:col-span-7 space-y-2.5">
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#09226C]">
+                      Age Categories ({ageList.filter((a) => a.enabled !== false).length}/{ageList.length} Active)
+                    </p>
+                    <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                      {ageList.map((ag, idx) => {
+                        const szArr = Array.isArray(ag.sizes) && ag.sizes.length ? ag.sizes : [ag.size || ag.id];
+                        const stockCount = szArr.reduce(
+                          (sum, s) => sum + (liveSizeStock.get(String(s).replace(/\s+/g, '').toUpperCase()) || 0),
+                          0
+                        );
+                        const isBlocked = ag.enabled === false || (settingsForm.auto_block_empty_ages === '1' && stockCount <= 0);
+                        return (
+                          <div
+                            key={`${ag.id}-${idx}`}
+                            className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs ${
+                              isBlocked ? 'bg-red-50/60 border-red-200' : 'bg-[#FFFDF8] border-[#09226C]/12'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <span className="font-bold text-[#09226C]">{ag.label}</span>
+                              <span className="ml-2 text-[11px] font-mono text-[#09226C]/65">
+                                [{szArr.join(', ')}]
+                              </span>
+                              <span
+                                className={`ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  stockCount > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {stockCount} in stock
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateAges(
+                                    ageList.map((item, i) => (i === idx ? { ...item, enabled: !(item.enabled !== false) } : item))
+                                  )
+                                }
+                                className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                                  ag.enabled !== false
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-red-600 text-white'
+                                }`}
+                              >
+                                {ag.enabled !== false ? 'Active' : 'Blocked'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateAges(ageList.filter((_, i) => i !== idx))}
+                                className="text-[11px] text-red-600 font-bold px-1.5 cursor-pointer"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap sm:flex-nowrap gap-2 pt-1">
+                      <input
+                        value={newAgeDraft.label}
+                        onChange={(e) => setNewAgeDraft({ ...newAgeDraft, label: e.target.value })}
+                        placeholder="Label (e.g. 1–2 Years or 4–5 Years)"
+                        className="flex-1 min-w-[140px] rounded-xl border border-[#09226C]/20 px-2.5 py-1.5 text-xs"
+                      />
+                      <input
+                        value={newAgeDraft.size}
+                        onChange={(e) => setNewAgeDraft({ ...newAgeDraft, size: e.target.value })}
+                        placeholder="Size tag (e.g. 1-2Y or 4-5Y)"
+                        className="w-40 rounded-xl border border-[#09226C]/20 px-2.5 py-1.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const lbl = newAgeDraft.label.trim();
+                          const sz = newAgeDraft.size.trim().toUpperCase();
+                          if (!lbl || !sz) return;
+                          const id = sz.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                          updateAges([...ageList, { id, label: lbl, size: sz, sizes: [sz], enabled: true }]);
+                          setNewAgeDraft({ label: '', size: '' });
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer shrink-0"
+                      >
+                        + Add Age
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Gender Options Column */}
+                  <div className="lg:col-span-5 space-y-2.5">
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#09226C]">
+                      Gender Categories ({genderList.filter((g) => g.enabled !== false).length}/{genderList.length} Active)
+                    </p>
+                    <div className="space-y-1.5">
+                      {genderList.map((g, idx) => {
+                        const prodCount = liveGenderCount.get(String(g.label || g.id).toLowerCase()) || 0;
+                        return (
+                          <div
+                            key={`${g.id}-${idx}`}
+                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs ${
+                              g.enabled === false ? 'bg-red-50/60 border-red-200' : 'bg-[#FFFDF8] border-[#09226C]/12'
+                            }`}
+                          >
+                            <div>
+                              <span className="font-bold text-[#09226C]">{g.label}</span>
+                              <span className="ml-2 px-2 py-0.5 rounded-full bg-[#FFF9EB] text-[#09226C] text-[10px] font-bold">
+                                {prodCount} products
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateGenders(
+                                    genderList.map((item, i) => (i === idx ? { ...item, enabled: !(item.enabled !== false) } : item))
+                                  )
+                                }
+                                className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                                  g.enabled !== false ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
+                                }`}
+                              >
+                                {g.enabled !== false ? 'Active' : 'Blocked'}
+                              </button>
+                              {genderList.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateGenders(genderList.filter((_, i) => i !== idx))}
+                                  className="text-[11px] text-red-600 font-bold px-1.5 cursor-pointer"
+                                >
+                                  Delete
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex gap-2 pt-1">
+                      <input
+                        value={newGenderDraft}
+                        onChange={(e) => setNewGenderDraft(e.target.value)}
+                        placeholder="Add gender (e.g. Infants, Toddlers)"
+                        className="flex-1 rounded-xl border border-[#09226C]/20 px-2.5 py-1.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const lbl = newGenderDraft.trim();
+                          if (!lbl) return;
+                          const id = lbl.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                          updateGenders([...genderList, { id, label: lbl, enabled: true }]);
+                          setNewGenderDraft('');
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer shrink-0"
+                      >
+                        + Add Gender
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="bg-white rounded-2xl border border-[#09226C]/10 p-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <input
@@ -1884,7 +2146,12 @@ export default function AdminPage() {
                       )}
                     </td>
                     <td className="p-3.5 text-xs">{p.collection_name}</td>
-                    <td className="p-3.5 text-xs">{p.category}</td>
+                    <td className="p-3.5 text-xs">
+                      <div>{p.category}</div>
+                      <span className="inline-block mt-0.5 px-2 py-0.2 rounded-full bg-[#EAF2FA] text-[#09226C] text-[10px] font-bold">
+                        {p.gender || 'Boys'}
+                      </span>
+                    </td>
                     <td className="p-3.5 font-bold">{formatINR(p.price)}</td>
                     <td className="p-3.5">{p.total_stock}</td>
                     <td className="p-3.5 uppercase text-xs font-bold">{p.status}</td>
@@ -2143,13 +2410,33 @@ export default function AdminPage() {
                     />
                   </div>
                   <div className="min-w-0">
-                    <label className="block text-xs font-bold mb-1">Age Range</label>
+                    <label className="block text-xs font-bold mb-1">Age Range Label</label>
                     <input
                       value={editingProduct.age_range || ''}
                       onChange={(e) => setEditingProduct({ ...editingProduct, age_range: e.target.value })}
-                      placeholder="4–16 Years"
+                      placeholder="1–16 Years"
                       className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
                     />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Gender Category</label>
+                    <select
+                      value={editingProduct.gender || 'Boys'}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, gender: e.target.value })}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+                    >
+                      {Array.from(
+                        new Set([
+                          'Boys',
+                          'Girls',
+                          'Unisex',
+                          ...(parseGenderOptions(settingsForm.gender_options_json) || []).map((g) => g.label),
+                          editingProduct.gender || 'Boys',
+                        ])
+                      ).map((gLabel) => (
+                        <option key={gLabel} value={gLabel}>{gLabel}</option>
+                      ))}
+                    </select>
                   </div>
                   <div className="min-w-0">
                     <label className="block text-xs font-bold mb-1">Weight (grams)</label>
@@ -2278,8 +2565,8 @@ export default function AdminPage() {
 
                 {/* Variants */}
                 <div className="space-y-2.5 pt-2 border-t border-[#09226C]/10">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs font-bold uppercase">Size/Age Variants, Stock &amp; Variant Price (₹)</span>
+                  <div className="flex flex-wrap justify-between items-center gap-2">
+                    <span className="text-xs font-bold uppercase">Size/Age Variants, Stock, Block &amp; Variant Price (₹)</span>
                     <button
                       type="button"
                       onClick={() =>
@@ -2287,7 +2574,7 @@ export default function AdminPage() {
                           ...editingProduct,
                           variants: [
                             ...(editingProduct.variants || []),
-                            { sku: '', color_name: 'Royal Navy', color_hex: '#09226C', size: '10-11Y', stock_qty: 10, price_override: '' },
+                            { sku: '', color_name: 'Royal Navy', color_hex: '#09226C', size: '10-11Y', stock_qty: 10, is_blocked: false, price_override: '' },
                           ],
                         })
                       }
@@ -2296,8 +2583,56 @@ export default function AdminPage() {
                       + Add Variant
                     </button>
                   </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="font-bold text-[#09226C]/70 mr-1">Quick Add Age:</span>
+                    {Array.from(
+                      new Set([
+                        '1-2Y',
+                        '2-3Y',
+                        '3-4Y',
+                        '4-5Y',
+                        '6-7Y',
+                        '8-9Y',
+                        '10-11Y',
+                        '12-13Y',
+                        '13-16Y',
+                        ...(catalogRules?.age_categories || parseAgeCategories(settingsForm.age_categories_json)).map((a) => a.size).filter(Boolean),
+                      ])
+                    ).map((quickSz) => (
+                      <button
+                        key={quickSz}
+                        type="button"
+                        onClick={() => {
+                          const firstCol = editingProduct.variants?.[0] || { color_name: 'Royal Navy', color_hex: '#09226C' };
+                          setEditingProduct({
+                            ...editingProduct,
+                            variants: [
+                              ...(editingProduct.variants || []),
+                              {
+                                sku: '',
+                                color_name: firstCol.color_name || 'Royal Navy',
+                                color_hex: firstCol.color_hex || '#09226C',
+                                size: quickSz,
+                                stock_qty: 10,
+                                is_blocked: false,
+                                price_override: '',
+                              },
+                            ],
+                          });
+                        }}
+                        className="px-2 py-0.5 rounded-full bg-[#FFF4D6] hover:bg-[#FEB50D] text-[#09226C] border border-[#09226C]/15 font-bold cursor-pointer"
+                      >
+                        + {quickSz}
+                      </button>
+                    ))}
+                  </div>
                   {(editingProduct.variants || []).map((v, idx) => (
-                    <div key={idx} className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-[#FFF9EB]/60 border border-[#09226C]/10">
+                    <div
+                      key={idx}
+                      className={`grid grid-cols-2 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl border ${
+                        v.is_blocked ? 'bg-red-50/70 border-red-200' : 'bg-[#FFF9EB]/60 border-[#09226C]/10'
+                      }`}
+                    >
                       <input
                         placeholder="Colour (e.g. Royal Navy)"
                         value={v.color_name}
@@ -2319,18 +2654,18 @@ export default function AdminPage() {
                         className="sm:col-span-1 h-8 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
                       />
                       <input
-                        placeholder="Age/Size (e.g. 8-9Y)"
+                        placeholder="Age/Size (e.g. 1-2Y)"
                         value={v.size}
                         onChange={(e) => {
                           const next = [...editingProduct.variants];
                           next[idx] = { ...v, size: e.target.value };
                           setEditingProduct({ ...editingProduct, variants: next });
                         }}
-                        className="sm:col-span-3 min-w-0 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+                        className="sm:col-span-2 min-w-0 rounded-lg border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
                       />
                       <input
                         type="number"
-                        placeholder="Price ₹ (optional)"
+                        placeholder="Price ₹"
                         title="Optional age/size specific price override (INR)"
                         value={v.price_override ?? ''}
                         onChange={(e) => {
@@ -2349,8 +2684,25 @@ export default function AdminPage() {
                           next[idx] = { ...v, stock_qty: Number(e.target.value) };
                           setEditingProduct({ ...editingProduct, variants: next });
                         }}
-                        className="sm:col-span-2 min-w-0 rounded-lg border border-[#09226C]/20 px-2 py-1.5 text-xs bg-white"
+                        className="sm:col-span-1 min-w-0 rounded-lg border border-[#09226C]/20 px-2 py-1.5 text-xs bg-white"
                       />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = [...editingProduct.variants];
+                          next[idx] = { ...v, is_blocked: !v.is_blocked };
+                          setEditingProduct({ ...editingProduct, variants: next });
+                        }}
+                        className={`sm:col-span-2 px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          v.is_blocked
+                            ? 'bg-red-600 text-white'
+                            : Number(v.stock_qty) <= 0
+                            ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                            : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        }`}
+                      >
+                        {v.is_blocked ? 'Blocked' : Number(v.stock_qty) <= 0 ? '0 Stock' : 'Active'}
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -2359,7 +2711,7 @@ export default function AdminPage() {
                         }}
                         className="sm:col-span-1 text-xs text-red-600 font-bold text-right sm:text-center cursor-pointer"
                       >
-                        Remove
+                        Del
                       </button>
                     </div>
                   ))}

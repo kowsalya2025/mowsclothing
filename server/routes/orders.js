@@ -11,7 +11,7 @@ const {
   sendError,
   sendSuccess,
 } = require('../helpers/auth');
-const { getSettingsMap } = require('../helpers/productHelper');
+const { getSettingsMap, getCatalogRules, normSizeKey } = require('../helpers/productHelper');
 
 const router = express.Router();
 
@@ -244,6 +244,8 @@ router.post('/orders', requireUser, async (req, res) => {
     const paymentChannel = cleanString(req.body.payment_channel || '', 40);
 
     const settings = await getSettingsMap(db);
+    const activeAll = await db.collection('products').find({ status: 'active' }).toArray();
+    const catalogRules = getCatalogRules(settings, activeAll);
     const freeThreshold = Number(settings.free_shipping_threshold ?? 999);
     const flatShipping = Number(settings.shipping_flat_rate ?? 79);
     const configuredCodFee = Object.prototype.hasOwnProperty.call(settings, 'cod_fee')
@@ -278,6 +280,12 @@ router.post('/orders', requireUser, async (req, res) => {
 
       if (!matchedVar) {
         throw new Error('One of the selected items is no longer available.');
+      }
+      if (catalogRules.blockedGendersSet.has(String(prodDoc.gender || 'Boys').toLowerCase())) {
+        throw new Error(`${prodDoc.name} is currently unavailable.`);
+      }
+      if (matchedVar.is_blocked || catalogRules.blockedSizesSet.has(normSizeKey(matchedVar.size || ''))) {
+        throw new Error(`${prodDoc.name} (${matchedVar.size}) is currently blocked or unavailable.`);
       }
 
       // Atomic stock decrement guarded by $gte: qty

@@ -60,7 +60,44 @@ export const FALLBACK_SETTINGS = {
   shop_the_look_json: '',
   customer_gallery_json: '',
   homepage_section_order: '',
+  age_categories_json: '',
+  auto_block_empty_ages: '0',
+  gender_options_json: '',
 };
+
+export const DEFAULT_AGE_CATEGORIES = [
+  { id: '1-2y', label: '1–2 Years', size: '1-2Y', sizes: ['1-2Y'], enabled: false },
+  { id: '2-3y', label: '2–3 Years', size: '2-3Y', sizes: ['2-3Y'], enabled: false },
+  { id: '3-4y', label: '3–4 Years', size: '3-4Y', sizes: ['3-4Y'], enabled: false },
+  { id: '4-6y', label: '4–6 Years', size: '4-5Y', sizes: ['4-5Y', '6-7Y', '4-8Y'], enabled: true },
+  { id: '7-9y', label: '7–9 Years', size: '8-9Y', sizes: ['6-7Y', '8-9Y', '9-12Y'], enabled: true },
+  { id: '10-12y', label: '10–12 Years', size: '10-11Y', sizes: ['10-11Y', '12-13Y', '9-12Y'], enabled: true },
+  { id: '13-16y', label: '13–16 Years', size: '13-16Y', sizes: ['12-13Y', '13-16Y', '14-15Y', '15-16Y'], enabled: true },
+];
+
+export const DEFAULT_GENDER_OPTIONS = [
+  { id: 'boys', label: 'Boys', enabled: true },
+  { id: 'girls', label: 'Girls', enabled: false },
+  { id: 'unisex', label: 'Unisex', enabled: false },
+];
+
+export function parseAgeCategories(raw) {
+  if (!raw) return DEFAULT_AGE_CATEGORIES;
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+  } catch {}
+  return DEFAULT_AGE_CATEGORIES;
+}
+
+export function parseGenderOptions(raw) {
+  if (!raw) return DEFAULT_GENDER_OPTIONS;
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+  } catch {}
+  return DEFAULT_GENDER_OPTIONS;
+}
 
 export const DEFAULT_HOMEPAGE_SECTION_ORDER = [
   'find_your_vibe',

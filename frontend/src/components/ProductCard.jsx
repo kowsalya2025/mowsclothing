@@ -12,7 +12,8 @@ function useMemoSizes(variants = [], sizesProp = []) {
     const s = String(v?.size || '').trim();
     if (s && !seen.has(s)) {
       seen.add(s);
-      out.push({ size: s, inStock: Number(v.stock_qty || 0) > 0 });
+      const blocked = Boolean(v?.is_blocked || v?.is_age_blocked);
+      out.push({ size: s, inStock: !blocked && Number(v.stock_qty || 0) > 0, blocked });
     }
   });
   if (out.length === 0) {
@@ -136,9 +137,10 @@ export default function ProductCard({ product }) {
           )}
         </div>
 
-        {(product.collection_name || product.category) && (
+        {(product.collection_name || product.category || product.gender) && (
           <span className="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-full bg-white/88 backdrop-blur-xs text-[#09226C] text-[10px] font-extrabold uppercase tracking-wider border border-[#09226C]/10 shadow-2xs">
             {product.collection_name || product.category}
+            {product.gender && product.gender !== 'Boys' ? ` · ${product.gender}` : ''}
           </span>
         )}
 

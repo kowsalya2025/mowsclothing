@@ -6,7 +6,9 @@ import ProductCard from '../components/ProductCard';
 import MowsLogo from '../components/MowsLogo';
 import HoverImageCarousel from '../components/HoverImageCarousel';
 import {
+  DEFAULT_AGE_CATEGORIES,
   DEFAULT_CUSTOMER_GALLERY,
+  DEFAULT_GENDER_OPTIONS,
   DEFAULT_SHOP_THE_LOOK,
   FALLBACK_PRODUCTS,
   isScheduleActive,
@@ -52,6 +54,7 @@ export default function HomePage() {
     collections,
     categories,
     sectionPreviews,
+    catalogRules,
     newArrivals,
     featuredStyles,
     recentlyPurchased,
@@ -475,30 +478,53 @@ export default function HomePage() {
       </section>
       )}
 
-      {/* Quick Shop by Age Chips (4–16 Years) */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5">
-        <div className="flex items-center justify-center sm:justify-between flex-wrap gap-2.5 bg-white/85 rounded-2xl border border-[#09226C]/10 px-4 py-2.5 shadow-2xs">
-          <span className="font-nav text-xs font-extrabold uppercase tracking-wider text-[#09226C] inline-flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-[#FEB50D]" /> Shop by Boys Age (4–16Y):
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              ['4-6y', '4–6 Years'],
-              ['7-9y', '7–9 Years'],
-              ['10-12y', '10–12 Years'],
-              ['13-16y', '13–16 Years'],
-            ].map(([slug, label]) => (
-              <Link
-                key={slug}
-                to={`/shop?age_group=${slug}`}
-                className="px-3.5 py-1 rounded-full bg-[#FFF9EB] hover:bg-[#FEB50D] text-[#09226C] border border-[#09226C]/15 text-xs font-bold transition-colors"
-              >
-                {label}
-              </Link>
-            ))}
+      {/* Quick Shop by Age & Gender Chips */}
+      {(() => {
+        const activeAges = (catalogRules?.age_categories || DEFAULT_AGE_CATEGORIES).filter(
+          (a) => !a.effective_blocked && a.enabled !== false
+        );
+        const activeGenders = (catalogRules?.genders || DEFAULT_GENDER_OPTIONS).filter(
+          (g) => !g.effective_blocked && g.enabled !== false
+        );
+        if (activeAges.length === 0 && activeGenders.length <= 1) return null;
+        return (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5">
+            <div className="flex items-center justify-center sm:justify-between flex-wrap gap-2.5 bg-white/85 rounded-2xl border border-[#09226C]/10 px-4 py-2.5 shadow-2xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-nav text-xs font-extrabold uppercase tracking-wider text-[#09226C] inline-flex items-center gap-1.5 mr-1">
+                  <Sparkles className="w-3.5 h-3.5 text-[#FEB50D]" />
+                  {activeGenders.length > 1 ? 'Shop by Kids Age:' : `Shop by ${activeGenders[0]?.label || 'Kids'} Age:`}
+                </span>
+                {activeAges.map((a) => (
+                  <Link
+                    key={a.id}
+                    to={`/shop?age_group=${encodeURIComponent(a.id)}`}
+                    className="px-3.5 py-1 rounded-full bg-[#FFF9EB] hover:bg-[#FEB50D] text-[#09226C] border border-[#09226C]/15 text-xs font-bold transition-colors"
+                  >
+                    {a.label}
+                  </Link>
+                ))}
+              </div>
+              {activeGenders.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-nav text-[11px] font-bold uppercase tracking-wider text-[#09226C]/65 mr-0.5">
+                    Gender:
+                  </span>
+                  {activeGenders.map((g) => (
+                    <Link
+                      key={g.id}
+                      to={`/shop?gender=${encodeURIComponent(g.label)}`}
+                      className="px-3 py-1 rounded-full bg-[#EAF2FA] hover:bg-[#09226C] hover:text-white text-[#09226C] border border-[#09226C]/15 text-xs font-bold transition-colors"
+                    >
+                      {g.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* Admin-Controlled Reorderable Homepage Sections */}
       <div className="pt-2 sm:pt-4">

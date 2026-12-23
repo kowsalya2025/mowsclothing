@@ -180,7 +180,7 @@ export default function ProductDetailPage() {
   ).size > 1;
 
   const handleAdd = (buyNow = false) => {
-    if (!activeVariant) return;
+    if (!activeVariant || activeVariant.is_blocked || activeVariant.is_age_blocked || Number(activeVariant.stock_qty) <= 0) return;
     addToCart(
       {
         product_id: product.id,
@@ -377,8 +377,16 @@ export default function ProductDetailPage() {
         {/* Right: Info & Variant Picker */}
         <div className="lg:col-span-6 space-y-5">
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#09226C]/60">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#09226C]/60">
               <span>{product.collection_name || product.category}</span>
+              {product.gender && (
+                <>
+                  <span>•</span>
+                  <span className="px-2 py-0.5 rounded-full bg-[#FFF9EB] border border-[#FEB50D]/60 text-[#09226C] text-[10px]">
+                    {product.gender}
+                  </span>
+                </>
+              )}
               <span>•</span>
               <span>SKU: {activeVariant?.sku || product.sku}</span>
             </div>
@@ -418,7 +426,9 @@ export default function ProductDetailPage() {
                     type="button"
                     onClick={() => {
                       setSelectedColor(c.name);
-                      const firstForColor = variants.find((v) => v.color_name === c.name);
+                      const firstForColor =
+        variants.find((v) => v.color_name === c.name && !v.is_blocked && !v.is_age_blocked && Number(v.stock_qty) > 0) ||
+        variants.find((v) => v.color_name === c.name);
                       if (firstForColor) setSelectedSize(firstForColor.size);
                     }}
                     className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
@@ -451,7 +461,8 @@ export default function ProductDetailPage() {
             <div className="flex flex-wrap gap-2">
               {availableSizes.map((sz) => {
                 const match = variants.find((v) => v.color_name === selectedColor && v.size === sz);
-                const disabled = match && Number(match.stock_qty) <= 0;
+                const isBlocked = Boolean(match?.is_blocked || match?.is_age_blocked);
+                const disabled = match && (isBlocked || Number(match.stock_qty) <= 0);
                 const varPrice = match?.price_override ?? product.price;
                 return (
                   <button
@@ -459,6 +470,7 @@ export default function ProductDetailPage() {
                     type="button"
                     disabled={disabled}
                     onClick={() => setSelectedSize(sz)}
+                    title={isBlocked ? 'Blocked by Admin / Unavailable' : disabled ? 'Out of Stock' : sz}
                     className={`px-3.5 py-2 rounded-2xl text-xs font-bold border transition cursor-pointer inline-flex items-center gap-1.5 ${
                       selectedSize === sz
                         ? 'bg-[#09226C] text-white border-[#09226C]'
@@ -479,12 +491,16 @@ export default function ProductDetailPage() {
             </div>
             {activeVariant && (
               <p className="text-xs mt-2 text-[#09226C]/70">
-                {inStock ? (
+                {inStock && !activeVariant.is_blocked && !activeVariant.is_age_blocked ? (
                   <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
                     <Check className="w-3.5 h-3.5" /> In stock ({activeVariant.stock_qty} available)
                   </span>
                 ) : (
-                  <span className="text-red-600 font-medium">Currently out of stock</span>
+                  <span className="text-red-600 font-medium">
+                    {activeVariant.is_blocked || activeVariant.is_age_blocked
+                      ? 'This age/size is currently unavailable or blocked'
+                      : 'Currently out of stock'}
+                  </span>
                 )}
               </p>
             )}
