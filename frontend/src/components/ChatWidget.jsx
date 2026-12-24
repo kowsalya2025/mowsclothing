@@ -318,43 +318,48 @@ export default function ChatWidget() {
 
   return pathname.startsWith('/admin') ? null : (
     <>
-      {/* Floating WhatsApp Enquiry + AI Chatbot Launchers (Customer Pages Only — never overlays Admin) */}
+      {/* Floating Theme-Matched Icon Launchers (Customer Pages Only — reveal label pill on hover) */}
       {!open && (
         <div
-          className={`fixed right-3 sm:right-6 z-40 flex flex-col items-end gap-2 ${
-            hasMobileShopBar ? 'bottom-[74px] lg:bottom-6' : 'bottom-4 sm:bottom-6'
+          className={`fixed right-3 z-40 flex flex-col items-end gap-2 ${
+            hasMobileShopBar ? 'bottom-[74px] lg:bottom-4' : 'bottom-4'
           }`}
         >
           <a
             href={buildWhatsAppUrl(settings)}
             target="_blank"
             rel="noreferrer"
-            aria-label="Enquire on WhatsApp"
-            title="WhatsApp Enquiry"
+            aria-label="WhatsApp Enquiry"
             data-testid="mows-whatsapp-launcher"
-            className="group inline-flex items-center gap-2 rounded-full bg-[#25D366] text-white p-3 sm:pl-3.5 sm:pr-4 sm:py-2.5 shadow-lg border-2 border-white hover:brightness-95 hover:scale-105 transition-all"
+            className="group/wa relative w-11 h-11 rounded-full bg-[#FFF9EB] text-[#09226C] border-2 border-[#09226C] shadow-lg hover:bg-[#FEB50D] hover:scale-105 transition-all duration-200 flex items-center justify-center"
           >
-            <WhatsAppIcon className="w-5 h-5 shrink-0" />
-            <span className="hidden sm:inline text-xs font-extrabold tracking-wide">
-              WhatsApp Enquiry
+            <span className="pointer-events-none opacity-0 translate-x-2 group-hover/wa:opacity-100 group-hover/wa:translate-x-0 transition-all duration-200 absolute right-full mr-2.5 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-2xl bg-[#09226C] text-white border border-[#FEB50D]/80 px-3.5 py-1.5 shadow-xl text-left">
+              <span className="block text-xs font-extrabold tracking-wide text-[#FEB50D]">
+                WhatsApp Enquiry
+              </span>
+              <span className="block text-[10px] text-white/85">Instant Store Support</span>
             </span>
+            <WhatsAppIcon className="w-5 h-5 text-[#1FAF54] group-hover/wa:text-[#09226C] transition-colors" />
+            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#25D366] ring-2 ring-[#FFF9EB]" />
           </a>
 
           <button
             type="button"
             onClick={() => setOpen(true)}
-            aria-label="Open MOWS AI Shopping Assistant"
+            aria-label="MOWS AI Stylist — Shop Help EN / தமிழ்"
             data-testid="mows-chat-launcher"
-            className="group flex items-center gap-2.5 rounded-full bg-[#09226C] text-white p-2.5 sm:pl-3.5 sm:pr-4 sm:py-3 shadow-xl border-2 border-[#FEB50D] hover:scale-105 transition-all cursor-pointer"
+            className="group/ai relative w-11 h-11 rounded-full bg-[#09226C] text-white border-2 border-[#FEB50D] shadow-xl hover:scale-105 transition-all duration-200 flex items-center justify-center cursor-pointer"
           >
-            <span className="relative flex items-center justify-center w-9 h-9 rounded-full bg-[#FFF9EB] border border-[#FEB50D]">
-              <MowsYellowCrown className="w-6 h-5" />
-              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#09226C]" />
-            </span>
-            <span className="text-left leading-tight hidden sm:block">
-              <span className="block text-xs font-extrabold tracking-wide text-[#FEB50D]">MOWS AI Stylist</span>
+            <span className="pointer-events-none opacity-0 translate-x-2 group-hover/ai:opacity-100 group-hover/ai:translate-x-0 transition-all duration-200 absolute right-full mr-2.5 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-2xl bg-[#09226C] text-white border border-[#FEB50D] px-3.5 py-1.5 shadow-xl text-left">
+              <span className="block text-xs font-extrabold tracking-wide text-[#FEB50D]">
+                MOWS AI Stylist
+              </span>
               <span className="block text-[10px] text-white/85">Shop Help · EN / தமிழ்</span>
             </span>
+            <span className="relative flex items-center justify-center w-7 h-7 rounded-full bg-[#FFF9EB] border border-[#FEB50D]">
+              <MowsYellowCrown className="w-4.5 h-3.5" />
+            </span>
+            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#09226C]" />
           </button>
         </div>
       )}
