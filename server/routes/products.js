@@ -3,7 +3,7 @@ const multer = require('multer');
 const { Binary } = require('mongodb');
 const { getDb, nextId } = require('../db');
 const { cleanString, currentUser, requireUser, sendSuccess, sendError } = require('../helpers/auth');
-const { hydrateProduct, getCatalogRules, getSettingsMap } = require('../helpers/productHelper');
+const { hydrateProduct, getCatalogRules, getSettingsMap, matchProductSubcategory } = require('../helpers/productHelper');
 
 const reviewUpload = multer({
   storage: multer.memoryStorage(),
@@ -160,14 +160,8 @@ router.get('/products', async (req, res) => {
     }
 
     if (req.query.sub) {
-      const subL = cleanString(req.query.sub, 100).toLowerCase();
-      items = items.filter(
-        (p) =>
-          (p.category || '').toLowerCase().includes(subL) ||
-          (p.fit_type || '').toLowerCase().includes(subL) ||
-          (p.name || '').toLowerCase().includes(subL) ||
-          (p.short_description || '').toLowerCase().includes(subL)
-      );
+      const subClean = cleanString(req.query.sub, 100);
+      items = items.filter((p) => matchProductSubcategory(p, subClean));
     }
 
     if (req.query.fit_type) {

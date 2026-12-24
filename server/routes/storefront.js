@@ -1,7 +1,7 @@
 const express = require('express');
 const { getDb, getConfig } = require('../db');
 const { sendSuccess, sendError } = require('../helpers/auth');
-const { hydrateProduct, getCatalogRules, getPreviewImagesForLink, attachProductPreviewImages, getSettingsMap } = require('../helpers/productHelper');
+const { hydrateProduct, getCatalogRules, getPreviewImagesForLink, attachProductPreviewImages, getSettingsMap, buildDynamicSubcategoryShowcase } = require('../helpers/productHelper');
 
 const router = express.Router();
 
@@ -114,34 +114,12 @@ router.get('/storefront', async (req, res) => {
       );
     });
 
-    const subcatDefaults = {
-      tshirts: ['Graphic', 'Casual', 'Printed', 'Oversized'],
-      bottoms: ['Cargo', 'Joggers', 'Shorts', 'Relaxed'],
-      coords: ['Striped', 'Colorblock', 'Printed', 'Set'],
-      hoodies: ['Hoodie', 'Zip', 'Sweatshirt', 'Warm'],
-    };
-    const subcatCatParam = {
-      tshirts: 't-shirts',
-      bottoms: 'bottoms',
-      coords: 'co-ords-sets',
-      hoodies: 'hoodies-sweatshirts',
-    };
-    let customSubShowcase = null;
-    try {
-      if (settings.subcategory_showcase_json) customSubShowcase = JSON.parse(settings.subcategory_showcase_json);
-    } catch {}
+    const subcategoryShowcase = buildDynamicSubcategoryShowcase(settings, hydratedActive);
     const subcategoryPreviews = {};
-    for (const [k, fallbackSubs] of Object.entries(subcatDefaults)) {
-      const list = Array.isArray(customSubShowcase?.[k]?.subcategories)
-        ? customSubShowcase[k].subcategories.map((s) => s?.sub).filter(Boolean)
-        : fallbackSubs;
+    for (const [k, scCfg] of Object.entries(subcategoryShowcase)) {
       subcategoryPreviews[k] = {};
-      for (const sub of list) {
-        subcategoryPreviews[k][sub] = getPreviewImagesForLink(
-          inStockHydrated,
-          colSlugMap,
-          `/shop?category=${subcatCatParam[k]}&sub=${encodeURIComponent(sub)}`
-        );
+      for (const card of scCfg.subcategories || []) {
+        subcategoryPreviews[k][card.sub] = (card.product_images || []).map((pi) => pi.image_url);
       }
     }
 
@@ -200,6 +178,7 @@ router.get('/storefront', async (req, res) => {
       settings,
       collections,
       categories,
+      subcategory_showcase: subcategoryShowcase,
       catalog_rules: {
         age_categories: catalogRules.age_categories,
         genders: catalogRules.genders,

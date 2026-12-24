@@ -62,7 +62,12 @@ export default function ProductDetailPage() {
   const touchStartXRef = useRef(null);
   const zoomDragRef = useRef(null);
 
-  const imageCount = product?.images?.length || 1;
+  const imageCount =
+    product?.color_galleries?.find(
+      (cg) => String(cg.color_name || '').toLowerCase() === String(selectedColor || '').toLowerCase()
+    )?.images?.length ||
+    product?.images?.length ||
+    1;
 
   useEffect(() => {
     let active = true;
@@ -175,10 +180,16 @@ export default function ProductDetailPage() {
 
   const saved = isWishlisted(product.id);
   const variants = product.variants || [];
+  const colorGalleries = Array.isArray(product.color_galleries) ? product.color_galleries : [];
   const uniqueColors = [];
   variants.forEach((v) => {
     if (!uniqueColors.some((c) => c.name === v.color_name)) {
       uniqueColors.push({ name: v.color_name, hex: v.color_hex });
+    }
+  });
+  colorGalleries.forEach((cg) => {
+    if (cg.color_name && !uniqueColors.some((c) => c.name === cg.color_name)) {
+      uniqueColors.push({ name: cg.color_name, hex: cg.color_hex || '#09226C' });
     }
   });
   const sizesForColor = variants
@@ -197,9 +208,15 @@ export default function ProductDetailPage() {
       ? Math.round(((product.compare_at_price - effectivePrice) / product.compare_at_price) * 100)
       : 0;
   const inStock = activeVariant ? Number(activeVariant.stock_qty) > 0 : Number(product.total_stock) > 0;
-  const images = product.images?.length
-    ? product.images
-    : [{ image_url: product.primary_image || '/assets/products/mini-rebels-tee.jpg', alt_text: product.name }];
+  const activeColorGallery = colorGalleries.find(
+    (cg) => String(cg.color_name || '').toLowerCase() === String(selectedColor || '').toLowerCase()
+  );
+  const images =
+    activeColorGallery?.images?.length > 0
+      ? activeColorGallery.images
+      : product.images?.length
+      ? product.images
+      : [{ image_url: product.primary_image || '/assets/products/mini-rebels-tee.jpg', alt_text: product.name }];
   const hasDistinctVariantPrices = new Set(
     variants.map((v) => Number(v.price_override ?? product.price))
   ).size > 1;
@@ -487,9 +504,10 @@ export default function ProductDetailPage() {
                     type="button"
                     onClick={() => {
                       setSelectedColor(c.name);
+                      setActiveImage(0);
                       const firstForColor =
-        variants.find((v) => v.color_name === c.name && !v.is_blocked && !v.is_age_blocked && Number(v.stock_qty) > 0) ||
-        variants.find((v) => v.color_name === c.name);
+                        variants.find((v) => v.color_name === c.name && !v.is_blocked && !v.is_age_blocked && Number(v.stock_qty) > 0) ||
+                        variants.find((v) => v.color_name === c.name);
                       if (firstForColor) setSelectedSize(firstForColor.size);
                     }}
                     className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${

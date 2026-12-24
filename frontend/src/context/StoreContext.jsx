@@ -15,6 +15,7 @@ export function StoreProvider({ children }) {
   const [settings, setSettings] = useState(FALLBACK_SETTINGS);
   const [collections, setCollections] = useState(FALLBACK_COLLECTIONS);
   const [categories, setCategories] = useState(FALLBACK_CATEGORIES);
+  const [subcategoryShowcase, setSubcategoryShowcase] = useState({});
   const [sectionPreviews, setSectionPreviews] = useState({});
   const [catalogRules, setCatalogRules] = useState({
     age_categories: DEFAULT_AGE_CATEGORIES,
@@ -167,6 +168,7 @@ export function StoreProvider({ children }) {
       if (data?.settings) setSettings({ ...FALLBACK_SETTINGS, ...data.settings });
       if (data?.collections?.length) setCollections(data.collections);
       if (data?.categories?.length) setCategories(data.categories);
+      if (data?.subcategory_showcase) setSubcategoryShowcase(data.subcategory_showcase);
       if (data?.section_previews) setSectionPreviews(data.section_previews);
       if (data?.catalog_rules) setCatalogRules(data.catalog_rules);
       if (data?.new_arrivals?.length) setNewArrivals(data.new_arrivals);
@@ -263,6 +265,7 @@ export function StoreProvider({ children }) {
         settings,
         collections,
         categories,
+        subcategoryShowcase,
         sectionPreviews,
         catalogRules,
         newArrivals,

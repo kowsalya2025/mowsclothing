@@ -5,6 +5,7 @@ import {
   BarChart3,
   Download,
   FolderKanban,
+  FolderOpen,
   Layers,
   Lock,
   Mail,
@@ -38,6 +39,37 @@ import {
 const UNIFIED_BANNER_HINT = '1920 × 800 px (12:5 wide · auto-fits Desktop & Mobile)';
 const UNIFIED_CARD_HINT = '1000 × 1250 px (4:5 portrait · same on Desktop & Mobile)';
 const BRAND_LOGO_HINT = '640 × 350 px (or 800 × 440 px · ~16:9 wide · Transparent PNG / SVG / WebP · Ideal < 300 KB, max 8 MB)';
+
+const PARENT_CATEGORY_OPTIONS = ['T-Shirts', 'Bottoms', 'Co-ords & Sets', 'Hoodies & Sweatshirts'];
+
+const SUBCATEGORY_OPTIONS_BY_PARENT = {
+  'T-Shirts': ['Oversized T-Shirts', 'Graphic T-Shirts', 'Printed T-Shirts', 'Casual T-Shirts'],
+  Bottoms: ['Cargo Pants', 'Joggers', 'Shorts', 'Relaxed Pants'],
+  'Co-ords & Sets': ['Co-ordinated Sets', 'Striped Sets', 'Colour-Block Sets', 'Printed Sets', 'Casual Sets'],
+  'Hoodies & Sweatshirts': ['Pullover Hoodies', 'Zip Hoodies', 'Graphic Sweatshirts', 'Winter Picks'],
+};
+
+function inferAdminParentCategory(prod = {}) {
+  const raw = String(prod.parent_category || prod.category || '').toLowerCase();
+  if (raw.includes('bottom') || raw.includes('cargo') || raw.includes('jogger') || raw.includes('short') || raw.includes('pant')) return 'Bottoms';
+  if (raw.includes('co-ord') || raw.includes('coord') || raw.includes('co-ordinated') || raw.includes('set')) return 'Co-ords & Sets';
+  if (raw.includes('hoodie') || raw.includes('sweatshirt') || raw.includes('winter')) return 'Hoodies & Sweatshirts';
+  return prod.parent_category || 'T-Shirts';
+}
+
+function MediaPickButton({ onClick, label = 'Library' }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Select from Cloud Media Library"
+      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#09226C]/25 text-[11px] font-bold text-[#09226C] hover:border-[#09226C] hover:bg-[#FFF9EB] cursor-pointer shrink-0"
+    >
+      <FolderOpen className="w-3 h-3 text-[#FEB50D]" />
+      <span>{label}</span>
+    </button>
+  );
+}
 
 const SUGGESTED_MEDIA = {
   BRAND_LOGO: BRAND_LOGO_HINT,
@@ -356,7 +388,7 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
   );
 }
 
-function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onUpload, onFrameFit }) {
+function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onUpload, onFrameFit, onPickMedia }) {
   let rawSlides = [];
   let hasExplicitJsonArray = false;
   if (slidesJson) {
@@ -514,6 +546,21 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
                     }
                   />
                 </label>
+                {onPickMedia && (
+                  <MediaPickButton
+                    onClick={() =>
+                      onPickMedia(
+                        (pickedUrl) => {
+                          const next = [...slides];
+                          next[idx] = { ...slide, url: pickedUrl };
+                          commit(next);
+                        },
+                        'banners',
+                        `${label} Slide ${idx + 1} (Desktop)`
+                      )
+                    }
+                  />
+                )}
                 {onFrameFit && (
                   <FrameFitButton
                     label="Fit"
@@ -569,6 +616,21 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
                     }
                   />
                 </label>
+                {onPickMedia && (
+                  <MediaPickButton
+                    onClick={() =>
+                      onPickMedia(
+                        (pickedUrl) => {
+                          const next = [...slides];
+                          next[idx] = { ...slide, mobile_image: pickedUrl };
+                          commit(next);
+                        },
+                        'banners',
+                        `${label} Slide ${idx + 1} (Mobile)`
+                      )
+                    }
+                  />
+                )}
                 {onFrameFit && (
                   <FrameFitButton
                     label="Fit"
@@ -657,6 +719,8 @@ const EMPTY_PRODUCT = {
   sku: '',
   name: '',
   collection_id: 1,
+  parent_category: 'T-Shirts',
+  subcategory: 'Oversized T-Shirts',
   category: 'Oversized T-Shirts',
   gender: 'Boys',
   short_description: '',
@@ -675,7 +739,8 @@ const EMPTY_PRODUCT = {
   is_featured: true,
   is_best_seller: false,
   status: 'active',
-  images: [{ image_url: '/assets/products/tee-navy.svg', view_type: 'front', alt_text: '' }],
+  images: [{ image_url: '/assets/products/mini-rebels-tee.jpg', view_type: 'model', alt_text: '' }],
+  color_galleries: [],
   variants: [
     { sku: '', color_name: 'Royal Navy', color_hex: '#09226C', size: '6-7Y', stock_qty: 10 },
     { sku: '', color_name: 'Royal Navy', color_hex: '#09226C', size: '8-9Y', stock_qty: 10 },
@@ -723,6 +788,7 @@ function OptionalShowcaseEditor({
   onChangeItems,
   onUpload,
   onFrameFit,
+  onPickMedia,
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -845,6 +911,17 @@ function OptionalShowcaseEditor({
                         onChange={(e) => onUpload(e.target.files?.[0], 'banners', (url) => updateItem(idx, { image_url: url }))}
                       />
                     </label>
+                    {onPickMedia && (
+                      <MediaPickButton
+                        onClick={() =>
+                          onPickMedia(
+                            (url) => updateItem(idx, { image_url: url }),
+                            'banners',
+                            `${item.title || 'Card'} Photo`
+                          )
+                        }
+                      />
+                    )}
                     {onFrameFit && (
                       <FrameFitButton
                         onClick={() =>
@@ -915,6 +992,7 @@ function OptionalShowcaseEditor({
                 onChange={(nextJson) => updateItem(idx, { banner_images_json: nextJson })}
                 onUpload={(file, cb) => onUpload(file, 'banners', cb)}
                 onFrameFit={onFrameFit}
+                onPickMedia={onPickMedia}
               />
             </div>
           ))}
@@ -925,7 +1003,7 @@ function OptionalShowcaseEditor({
 }
 
 export default function AdminPage() {
-  const { user, loginUser, refreshStorefront, catalogRules } = useStore();
+  const { user, loginUser, refreshStorefront, catalogRules, subcategoryShowcase } = useStore();
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
   const [loginError, setLoginError] = useState('');
   const [resetMode, setResetMode] = useState(false);
@@ -978,6 +1056,13 @@ export default function AdminPage() {
   const [campaignSending, setCampaignSending] = useState(false);
   const [mediaLibrary, setMediaLibrary] = useState([]);
   const [mediaModalOpen, setMediaModalOpen] = useState(false);
+  const [mediaPickerTarget, setMediaPickerTarget] = useState(null);
+  const [mediaFolderFilter, setMediaFolderFilter] = useState('all');
+  const [mediaSearch, setMediaSearch] = useState('');
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [subImgPickerTarget, setSubImgPickerTarget] = useState(null);
+  const [customSubInputMode, setCustomSubInputMode] = useState(false);
+  const [newColorDraft, setNewColorDraft] = useState({ color_name: '', color_hex: '#09226C' });
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [csvText, setCsvText] = useState('');
   const [csvReport, setCsvReport] = useState(null);
@@ -1453,14 +1538,35 @@ export default function AdminPage() {
     ]);
   };
 
-  const openMediaLibrary = async () => {
+  const loadMediaItems = async (folder = 'all', q = '') => {
+    setMediaLoading(true);
     try {
-      const items = await apiRequest('/admin/media');
+      const qs = new URLSearchParams();
+      if (folder && folder !== 'all') qs.set('folder', folder);
+      if (q && q.trim()) qs.set('q', q.trim());
+      const items = await apiRequest(`/admin/media${qs.toString() ? `?${qs.toString()}` : ''}`);
       setMediaLibrary(items || []);
-      setMediaModalOpen(true);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setMediaLoading(false);
     }
+  };
+
+  const openMediaLibrary = async () => {
+    setMediaPickerTarget(null);
+    setMediaFolderFilter('all');
+    setMediaSearch('');
+    setMediaModalOpen(true);
+    await loadMediaItems('all', '');
+  };
+
+  const openMediaPicker = async (onSelect, folder = 'all', label = 'Select Image') => {
+    setMediaPickerTarget({ onSelect, folder, label });
+    setMediaFolderFilter(folder || 'all');
+    setMediaSearch('');
+    setMediaModalOpen(true);
+    await loadMediaItems(folder || 'all', '');
   };
 
   const handleDuplicateProduct = (p) => {
@@ -1938,7 +2044,11 @@ export default function AdminPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setEditingProduct({ ...EMPTY_PRODUCT })}
+                onClick={() => {
+                  setCustomSubInputMode(false);
+                  setNewColorDraft({ color_name: '', color_hex: '#09226C' });
+                  setEditingProduct({ ...EMPTY_PRODUCT });
+                }}
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer"
               >
                 <Plus className="w-4 h-4" /> Add Product
@@ -2262,7 +2372,39 @@ export default function AdminPage() {
                     <td className="p-3.5 flex gap-1.5 items-center">
                       <button
                         type="button"
-                        onClick={() => setEditingProduct({ ...p })}
+                        onClick={() => {
+                          setCustomSubInputMode(false);
+                          setNewColorDraft({ color_name: '', color_hex: '#09226C' });
+                          const pParent = inferAdminParentCategory(p);
+                          const pSub = p.subcategory || p.category || '';
+                          const existingGalleries = Array.isArray(p.color_galleries) ? p.color_galleries : [];
+                          const seenCols = new Map();
+                          existingGalleries.forEach((cg) => {
+                            if (cg?.color_name) {
+                              seenCols.set(cg.color_name.toLowerCase(), {
+                                color_name: cg.color_name,
+                                color_hex: cg.color_hex || '#09226C',
+                                images: Array.isArray(cg.images) ? cg.images : [],
+                              });
+                            }
+                          });
+                          (p.variants || []).forEach((vr) => {
+                            const cn = String(vr.color_name || '').trim();
+                            if (cn && !seenCols.has(cn.toLowerCase())) {
+                              seenCols.set(cn.toLowerCase(), {
+                                color_name: cn,
+                                color_hex: vr.color_hex || '#09226C',
+                                images: [],
+                              });
+                            }
+                          });
+                          setEditingProduct({
+                            ...p,
+                            parent_category: pParent,
+                            subcategory: pSub,
+                            color_galleries: Array.from(seenCols.values()),
+                          });
+                        }}
                         className="px-3 py-1 rounded-full bg-[#09226C] text-white text-xs font-semibold cursor-pointer"
                       >
                         Edit
@@ -2339,9 +2481,9 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                   <div className="min-w-0">
-                    <label className="block text-xs font-bold mb-1">Collection</label>
+                    <label className="block text-xs font-bold mb-1">Collection (Vibe)</label>
                     <select
                       value={editingProduct.collection_id || ''}
                       onChange={(e) => setEditingProduct({ ...editingProduct, collection_id: Number(e.target.value) })}
@@ -2353,26 +2495,93 @@ export default function AdminPage() {
                     </select>
                   </div>
                   <div className="min-w-0">
-                    <label className="block text-xs font-bold mb-1">Category *</label>
-                    <input
+                    <label className="block text-xs font-bold mb-1">Parent Category *</label>
+                    <select
                       required
-                      list="mows-category-suggestions"
-                      value={editingProduct.category}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, category: e.target.value })}
-                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
-                    />
-                    <datalist id="mows-category-suggestions">
-                      {categories.map((cat) => (
-                        <option key={cat.id} value={cat.name} />
+                      value={editingProduct.parent_category || inferAdminParentCategory(editingProduct)}
+                      onChange={(e) => {
+                        const nextParent = e.target.value;
+                        const subList = SUBCATEGORY_OPTIONS_BY_PARENT[nextParent] || [];
+                        const firstSub = subList[0] || nextParent;
+                        setCustomSubInputMode(false);
+                        setEditingProduct({
+                          ...editingProduct,
+                          parent_category: nextParent,
+                          subcategory: firstSub,
+                          category: firstSub,
+                        });
+                      }}
+                      className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm bg-white font-semibold"
+                    >
+                      {Array.from(
+                        new Set([
+                          ...PARENT_CATEGORY_OPTIONS,
+                          ...categories.map((c) => c.name).filter(Boolean),
+                        ])
+                      ).map((pName) => (
+                        <option key={pName} value={pName}>{pName}</option>
                       ))}
-                      <option value="Oversized T-Shirts" />
-                      <option value="Graphic T-Shirts" />
-                      <option value="Cargo Pants" />
-                      <option value="Joggers" />
-                      <option value="Shorts" />
-                      <option value="Co-ordinated Sets" />
-                      <option value="Hoodies" />
-                    </datalist>
+                    </select>
+                  </div>
+                  <div className="min-w-0">
+                    <label className="block text-xs font-bold mb-1">Subcategory *</label>
+                    {(() => {
+                      const activeParent = editingProduct.parent_category || inferAdminParentCategory(editingProduct);
+                      const baseSubs = SUBCATEGORY_OPTIONS_BY_PARENT[activeParent] || [activeParent];
+                      const prodSubs = products
+                        .filter((pr) => inferAdminParentCategory(pr) === activeParent)
+                        .map((pr) => pr.subcategory || pr.category)
+                        .filter(Boolean);
+                      const curSub = editingProduct.subcategory || editingProduct.category || '';
+                      const subOptions = Array.from(new Set([...baseSubs, ...prodSubs, ...(curSub ? [curSub] : [])]));
+                      return customSubInputMode ? (
+                        <div className="flex gap-1.5">
+                          <input
+                            required
+                            value={curSub}
+                            onChange={(e) =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                subcategory: e.target.value,
+                                category: e.target.value,
+                              })
+                            }
+                            placeholder="New Subcategory"
+                            className="flex-1 min-w-0 rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setCustomSubInputMode(false)}
+                            className="px-2 rounded-xl border border-[#09226C]/20 text-[11px] font-bold bg-[#FFF9EB]"
+                          >
+                            List
+                          </button>
+                        </div>
+                      ) : (
+                        <select
+                          required
+                          value={curSub}
+                          onChange={(e) => {
+                            if (e.target.value === '__CUSTOM__') {
+                              setCustomSubInputMode(true);
+                              setEditingProduct({ ...editingProduct, subcategory: '', category: '' });
+                            } else {
+                              setEditingProduct({
+                                ...editingProduct,
+                                subcategory: e.target.value,
+                                category: e.target.value,
+                              });
+                            }
+                          }}
+                          className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm bg-white"
+                        >
+                          {subOptions.map((subName) => (
+                            <option key={subName} value={subName}>{subName}</option>
+                          ))}
+                          <option value="__CUSTOM__">+ Custom Subcategory...</option>
+                        </select>
+                      );
+                    })()}
                   </div>
                   <div className="min-w-0">
                     <label className="block text-xs font-bold mb-1">Selling Price (₹) *</label>
@@ -2563,12 +2772,14 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                {/* Multi-Image Gallery */}
+                {/* Multi-Image Gallery (Unlimited — no photo count cap) */}
                 <div className="space-y-2.5 pt-2 border-t border-[#09226C]/10">
                   <div className="flex flex-wrap justify-between items-center gap-2">
                     <div>
-                      <span className="text-xs font-bold uppercase block">Product Photos (Front / Back / Detail / Model)</span>
-                      <span className="text-[11px] text-[#09226C]/60">Suggested: {SUGGESTED_MEDIA.PRODUCT_PHOTO} · Multiple photos cycle with zoom when hovered</span>
+                      <span className="text-xs font-bold uppercase block">
+                        Product Photos ({(editingProduct.images || []).length} added · No Limit)
+                      </span>
+                      <span className="text-[11px] text-[#09226C]/60">Suggested: {SUGGESTED_MEDIA.PRODUCT_PHOTO} · Add as many photos as needed</span>
                     </div>
                     <button
                       type="button"
@@ -2577,11 +2788,11 @@ export default function AdminPage() {
                           ...editingProduct,
                           images: [
                             ...(editingProduct.images || []),
-                            { image_url: '', view_type: 'back', alt_text: editingProduct.name },
+                            { image_url: '', view_type: 'detail', alt_text: editingProduct.name },
                           ],
                         })
                       }
-                      className="text-xs font-bold text-[#09226C] underline cursor-pointer"
+                      className="px-3 py-1 rounded-full bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
                     >
                       + Add Photo
                     </button>
@@ -2589,10 +2800,13 @@ export default function AdminPage() {
                   {(editingProduct.images || []).map((img, idx) => (
                     <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2 rounded-xl bg-[#FFF9EB]/50 border border-[#09226C]/10">
                       <div className="sm:col-span-3 flex items-center gap-1.5">
+                        {img.image_url && (
+                          <img src={img.image_url} alt="" className="w-9 h-10 rounded-lg object-cover border border-[#09226C]/15 shrink-0 bg-white" />
+                        )}
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
                           idx === 0 ? 'bg-[#09226C] text-white' : idx === 1 ? 'bg-[#FEB50D] text-[#09226C]' : 'bg-white border border-[#09226C]/20 text-[#09226C]'
                         }`}>
-                          {idx === 0 ? '1st: Main' : idx === 1 ? '2nd: Hover' : `#${idx + 1}: Detail`}
+                          {idx === 0 ? '1st: Main' : idx === 1 ? '2nd: Hover' : `#${idx + 1}`}
                         </span>
                         <select
                           value={img.view_type || (idx === 0 ? 'model' : idx === 1 ? 'front' : 'detail')}
@@ -2608,7 +2822,7 @@ export default function AdminPage() {
                           ))}
                         </select>
                       </div>
-                      <div className="sm:col-span-5 min-w-0 space-y-1">
+                      <div className="sm:col-span-4 min-w-0 space-y-1">
                         <input
                           placeholder="Image URL"
                           value={img.image_url || ''}
@@ -2623,19 +2837,48 @@ export default function AdminPage() {
                           <ImageFitStatus src={img.image_url} targetWidth={1000} targetHeight={1250} />
                         )}
                       </div>
-                      <div className="sm:col-span-4 flex items-center justify-between sm:justify-end gap-1.5">
+                      <div className="sm:col-span-5 flex flex-wrap items-center justify-between sm:justify-end gap-1">
                         {idx > 0 && (
+                          <>
+                            <button
+                              type="button"
+                              title="Set as Main (#1) photo"
+                              onClick={() => {
+                                const next = [...editingProduct.images];
+                                const [picked] = next.splice(idx, 1);
+                                next.unshift(picked);
+                                setEditingProduct({ ...editingProduct, images: next });
+                              }}
+                              className="px-2 py-1 rounded-lg border border-[#09226C]/20 text-[10px] font-bold bg-white hover:bg-[#FFF4D6] cursor-pointer"
+                            >
+                              Main
+                            </button>
+                            <button
+                              type="button"
+                              title="Move image earlier"
+                              onClick={() => {
+                                const next = [...editingProduct.images];
+                                [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                                setEditingProduct({ ...editingProduct, images: next });
+                              }}
+                              className="px-2 py-1 rounded-lg border border-[#09226C]/20 text-xs font-bold bg-white cursor-pointer"
+                            >
+                              ↑
+                            </button>
+                          </>
+                        )}
+                        {idx < editingProduct.images.length - 1 && (
                           <button
                             type="button"
-                            title="Move image earlier"
+                            title="Move image later"
                             onClick={() => {
                               const next = [...editingProduct.images];
-                              [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                              [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
                               setEditingProduct({ ...editingProduct, images: next });
                             }}
                             className="px-2 py-1 rounded-lg border border-[#09226C]/20 text-xs font-bold bg-white cursor-pointer"
                           >
-                            ↑
+                            ↓
                           </button>
                         )}
                         <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer">
@@ -2653,6 +2896,19 @@ export default function AdminPage() {
                             }
                           />
                         </label>
+                        <MediaPickButton
+                          onClick={() =>
+                            openMediaPicker(
+                              (url) => {
+                                const next = [...editingProduct.images];
+                                next[idx] = { ...img, image_url: url };
+                                setEditingProduct({ ...editingProduct, images: next });
+                              },
+                              'products',
+                              `Product Photo #${idx + 1}`
+                            )
+                          }
+                        />
                         {editingProduct.images.length > 1 && (
                           <button
                             type="button"
@@ -2662,7 +2918,7 @@ export default function AdminPage() {
                                 images: editingProduct.images.filter((_, i) => i !== idx),
                               })
                             }
-                            className="text-xs text-red-600 font-bold cursor-pointer"
+                            className="text-xs text-red-600 font-bold cursor-pointer ml-1"
                           >
                             Remove
                           </button>
@@ -2670,6 +2926,231 @@ export default function AdminPage() {
                       </div>
                     </div>
                   ))}
+                </div>
+
+                {/* Colour Groups, Swatches & Per-Colour Photo Galleries (Unlimited) */}
+                <div className="space-y-3 pt-2 border-t border-[#09226C]/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-bold uppercase block">
+                        Colour Groups, Swatches &amp; Per-Colour Galleries ({(editingProduct.color_galleries || []).length})
+                      </span>
+                      <span className="text-[11px] text-[#09226C]/60">
+                        Add unlimited colours with swatches and dedicated photo galleries (automatically switches gallery when shopper picks a colour).
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        value={newColorDraft.color_name}
+                        onChange={(e) => setNewColorDraft((d) => ({ ...d, color_name: e.target.value }))}
+                        placeholder="Colour name (e.g. Sage Green)"
+                        className="rounded-xl border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white w-44"
+                      />
+                      <input
+                        type="color"
+                        value={newColorDraft.color_hex}
+                        onChange={(e) => setNewColorDraft((d) => ({ ...d, color_hex: e.target.value }))}
+                        className="w-8 h-8 rounded-lg border border-[#09226C]/20 cursor-pointer"
+                        title="Colour Swatch"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cName = newColorDraft.color_name.trim();
+                          if (!cName) {
+                            setError('Please enter a colour name first (e.g. Olive Green).');
+                            return;
+                          }
+                          const cHex = newColorDraft.color_hex || '#09226C';
+                          const curGalleries = editingProduct.color_galleries || [];
+                          const exists = curGalleries.some((g) => g.color_name.toLowerCase() === cName.toLowerCase());
+                          const nextGalleries = exists
+                            ? curGalleries
+                            : [...curGalleries, { color_name: cName, color_hex: cHex, images: [] }];
+                          const curVars = editingProduct.variants || [];
+                          const hasVar = curVars.some((v) => String(v.color_name || '').toLowerCase() === cName.toLowerCase());
+                          const defaultSz = curVars[0]?.size || '6-7Y';
+                          const nextVars = hasVar
+                            ? curVars
+                            : [...curVars, { sku: '', color_name: cName, color_hex: cHex, size: defaultSz, stock_qty: 10, is_blocked: false, price_override: '' }];
+                          setEditingProduct({
+                            ...editingProduct,
+                            color_galleries: nextGalleries,
+                            variants: nextVars,
+                          });
+                          setNewColorDraft({ color_name: '', color_hex: '#09226C' });
+                        }}
+                        className="px-3 py-1.5 rounded-full bg-[#09226C] text-white text-xs font-bold hover:bg-[#FEB50D] hover:text-[#09226C] cursor-pointer"
+                      >
+                        + Add Colour
+                      </button>
+                    </div>
+                  </div>
+
+                  {(editingProduct.color_galleries || []).map((cg, cgIdx) => {
+                    const cgImgs = Array.isArray(cg.images) ? cg.images : [];
+                    const updateColorGroup = (patch) => {
+                      const prevName = cg.color_name;
+                      const nextGalleries = (editingProduct.color_galleries || []).map((item, i) =>
+                        i === cgIdx ? { ...item, ...patch } : item
+                      );
+                      let nextVars = editingProduct.variants || [];
+                      if (patch.color_name !== undefined || patch.color_hex !== undefined) {
+                        nextVars = nextVars.map((v) =>
+                          String(v.color_name || '').toLowerCase() === String(prevName || '').toLowerCase()
+                            ? {
+                                ...v,
+                                color_name: patch.color_name !== undefined ? patch.color_name : v.color_name,
+                                color_hex: patch.color_hex !== undefined ? patch.color_hex : v.color_hex,
+                              }
+                            : v
+                        );
+                      }
+                      setEditingProduct({ ...editingProduct, color_galleries: nextGalleries, variants: nextVars });
+                    };
+                    return (
+                      <div key={cgIdx} className="rounded-2xl border border-[#09226C]/15 bg-[#FFFDF8] p-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="w-5 h-5 rounded-full border border-black/20 shrink-0" style={{ backgroundColor: cg.color_hex || '#09226C' }} />
+                            <input
+                              value={cg.color_name}
+                              onChange={(e) => updateColorGroup({ color_name: e.target.value })}
+                              placeholder="Colour Name"
+                              className="rounded-lg border border-[#09226C]/20 px-2.5 py-1 text-xs font-bold bg-white w-40"
+                            />
+                            <input
+                              type="color"
+                              value={cg.color_hex || '#09226C'}
+                              onChange={(e) => updateColorGroup({ color_hex: e.target.value })}
+                              className="w-7 h-7 rounded border border-[#09226C]/20 cursor-pointer"
+                            />
+                            <span className="text-[11px] text-[#09226C]/60 font-semibold">
+                              {cgImgs.length} photo{cgImgs.length === 1 ? '' : 's'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateColorGroup({
+                                  images: [...cgImgs, { image_url: '', view_type: 'model', alt_text: `${editingProduct.name} (${cg.color_name})` }],
+                                })
+                              }
+                              className="px-2.5 py-1 rounded-full bg-[#FEB50D] text-[#09226C] text-[11px] font-bold cursor-pointer"
+                            >
+                              + Add Colour Photo
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingProduct({
+                                  ...editingProduct,
+                                  color_galleries: (editingProduct.color_galleries || []).filter((_, i) => i !== cgIdx),
+                                })
+                              }
+                              className="text-[11px] text-red-600 font-bold cursor-pointer"
+                            >
+                              Remove Group
+                            </button>
+                          </div>
+                        </div>
+
+                        {cgImgs.map((cImg, ciIdx) => (
+                          <div key={ciIdx} className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-white border border-[#09226C]/10 text-xs">
+                            {cImg.image_url && (
+                              <img src={cImg.image_url} alt="" className="w-8 h-9 rounded-lg object-cover border border-[#09226C]/15 shrink-0" />
+                            )}
+                            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${ciIdx === 0 ? 'bg-[#09226C] text-white' : 'bg-[#FFF9EB] text-[#09226C]'}`}>
+                              {ciIdx === 0 ? 'Main' : `#${ciIdx + 1}`}
+                            </span>
+                            <input
+                              value={cImg.image_url || ''}
+                              placeholder="Colour image URL"
+                              onChange={(e) => {
+                                const next = cgImgs.map((x, j) => (j === ciIdx ? { ...x, image_url: e.target.value } : x));
+                                updateColorGroup({ images: next });
+                              }}
+                              className="flex-1 min-w-36 rounded-lg border border-[#09226C]/15 px-2 py-1 text-xs"
+                            />
+                            {ciIdx > 0 && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = [...cgImgs];
+                                    const [m] = next.splice(ciIdx, 1);
+                                    next.unshift(m);
+                                    updateColorGroup({ images: next });
+                                  }}
+                                  className="px-1.5 py-0.5 rounded border border-[#09226C]/20 text-[10px] font-bold cursor-pointer"
+                                >
+                                  Main
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = [...cgImgs];
+                                    [next[ciIdx - 1], next[ciIdx]] = [next[ciIdx], next[ciIdx - 1]];
+                                    updateColorGroup({ images: next });
+                                  }}
+                                  className="px-1.5 py-0.5 rounded border border-[#09226C]/20 font-bold cursor-pointer"
+                                >
+                                  ↑
+                                </button>
+                              </>
+                            )}
+                            {ciIdx < cgImgs.length - 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = [...cgImgs];
+                                  [next[ciIdx + 1], next[ciIdx]] = [next[ciIdx], next[ciIdx + 1]];
+                                  updateColorGroup({ images: next });
+                                }}
+                                className="px-1.5 py-0.5 rounded border border-[#09226C]/20 font-bold cursor-pointer"
+                              >
+                                ↓
+                              </button>
+                            )}
+                            <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FFF4D6] border border-[#FEB50D] text-[11px] font-bold cursor-pointer">
+                              <Upload className="w-3 h-3" /> Upload
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) =>
+                                  handleUploadImage(e.target.files?.[0], 'colors', (url) => {
+                                    const next = cgImgs.map((x, j) => (j === ciIdx ? { ...x, image_url: url } : x));
+                                    updateColorGroup({ images: next });
+                                  })
+                                }
+                              />
+                            </label>
+                            <MediaPickButton
+                              onClick={() =>
+                                openMediaPicker(
+                                  (url) => {
+                                    const next = cgImgs.map((x, j) => (j === ciIdx ? { ...x, image_url: url } : x));
+                                    updateColorGroup({ images: next });
+                                  },
+                                  'colors',
+                                  `${cg.color_name} Photo #${ciIdx + 1}`
+                                )
+                              }
+                            />
+                            <button
+                              type="button"
+                              onClick={() => updateColorGroup({ images: cgImgs.filter((_, j) => j !== ciIdx) })}
+                              className="text-red-600 font-bold text-[11px] cursor-pointer px-1"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {/* Variants */}
@@ -2979,6 +3460,15 @@ export default function AdminPage() {
                         }
                       />
                     </label>
+                    <MediaPickButton
+                      onClick={() =>
+                        openMediaPicker(
+                          (url) => setEditingCategory((prev) => ({ ...prev, image_url: url })),
+                          'categories',
+                          `Category Card: ${editingCategory.name || 'Category'}`
+                        )
+                      }
+                    />
                     <FrameFitButton
                       onClick={() =>
                         setFrameFitter({
@@ -3010,6 +3500,7 @@ export default function AdminPage() {
                   }}
                   onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
                   onFrameFit={(opts) => setFrameFitter(opts)}
+                  onPickMedia={openMediaPicker}
                 />
                 <DynamicLinkField
                   label="Category Click Link"
@@ -3211,6 +3702,15 @@ export default function AdminPage() {
                         }
                       />
                     </label>
+                    <MediaPickButton
+                      onClick={() =>
+                        openMediaPicker(
+                          (url) => setEditingCollection((prev) => ({ ...prev, image_url: url })),
+                          'collections',
+                          `Style Card: ${editingCollection.name || 'Collection'}`
+                        )
+                      }
+                    />
                     <FrameFitButton
                       onClick={() =>
                         setFrameFitter({
@@ -3242,6 +3742,7 @@ export default function AdminPage() {
                   }}
                   onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
                   onFrameFit={(opts) => setFrameFitter(opts)}
+                  onPickMedia={openMediaPicker}
                 />
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
@@ -3557,6 +4058,15 @@ export default function AdminPage() {
                               }
                             />
                           </label>
+                          <MediaPickButton
+                            onClick={() =>
+                              openMediaPicker(
+                                (url) => updateBanner(idx, { desktop_image: url, image: url }),
+                                'banners',
+                                `Hero Slide ${idx + 1} (Desktop)`
+                              )
+                            }
+                          />
                           <FrameFitButton
                             label="Drag & Fit"
                             onClick={() =>
@@ -3600,6 +4110,15 @@ export default function AdminPage() {
                               }
                             />
                           </label>
+                          <MediaPickButton
+                            onClick={() =>
+                              openMediaPicker(
+                                (url) => updateBanner(idx, { mobile_image: url }),
+                                'banners',
+                                `Hero Slide ${idx + 1} (Mobile)`
+                              )
+                            }
+                          />
                           <FrameFitButton
                             label="Drag & Fit"
                             onClick={() =>
@@ -3987,6 +4506,28 @@ export default function AdminPage() {
                             onChange={(e) => updateMidBanner(idx, { desktop_image: e.target.value, image: e.target.value })}
                             className="flex-1 min-w-[120px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
                           />
+                          <label className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer">
+                            <Upload className="w-3.5 h-3.5" /> Desktop
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) =>
+                                handleUploadImage(e.target.files?.[0], 'banners', (url) =>
+                                  updateMidBanner(idx, { desktop_image: url, image: url })
+                                )
+                              }
+                            />
+                          </label>
+                          <MediaPickButton
+                            onClick={() =>
+                              openMediaPicker(
+                                (url) => updateMidBanner(idx, { desktop_image: url, image: url }),
+                                'banners',
+                                `Mid Slide ${idx + 1} (Desktop)`
+                              )
+                            }
+                          />
                           <FrameFitButton
                             label="Fit"
                             onClick={() =>
@@ -4027,6 +4568,15 @@ export default function AdminPage() {
                               }
                             />
                           </label>
+                          <MediaPickButton
+                            onClick={() =>
+                              openMediaPicker(
+                                (url) => updateMidBanner(idx, { mobile_image: url }),
+                                'banners',
+                                `Mid Slide ${idx + 1} (Mobile)`
+                              )
+                            }
+                          />
                           <FrameFitButton
                             label="Fit"
                             onClick={() =>
@@ -4218,6 +4768,7 @@ export default function AdminPage() {
                     }
                     onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
                     onFrameFit={(opts) => setFrameFitter(opts)}
+                    onPickMedia={openMediaPicker}
                   />
                 </div>
               ))}
@@ -4300,6 +4851,15 @@ export default function AdminPage() {
                       }
                     />
                   </label>
+                  <MediaPickButton
+                    onClick={() =>
+                      openMediaPicker(
+                        (url) => setSettingsForm((prev) => ({ ...prev, promo_banner_image: url })),
+                        'banners',
+                        'Promo Card Photo'
+                      )
+                    }
+                  />
                   <FrameFitButton
                     label="Fit"
                     onClick={() =>
@@ -4337,6 +4897,7 @@ export default function AdminPage() {
                       label: 'MOWS Everyday Fit Slide (1000×1250)',
                     })
                   }
+                  onPickMedia={openMediaPicker}
                 />
               </div>
 
@@ -4364,6 +4925,15 @@ export default function AdminPage() {
                       }
                     />
                   </label>
+                  <MediaPickButton
+                    onClick={() =>
+                      openMediaPicker(
+                        (url) => setSettingsForm((prev) => ({ ...prev, about_preview_image: url })),
+                        'banners',
+                        'About MOWS Preview Photo'
+                      )
+                    }
+                  />
                   <FrameFitButton
                     label="Fit"
                     onClick={() =>
@@ -4417,12 +4987,44 @@ export default function AdminPage() {
               />
 
               <div>
-                <label className="block text-xs font-bold mb-1">Footer Brush Background Texture</label>
-                <input
-                  value={settingsForm.theme_footer_bg || ''}
-                  onChange={(e) => setSettingsForm({ ...settingsForm, theme_footer_bg: e.target.value })}
-                  className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
-                />
+                <label className="block text-xs font-bold mb-1">Footer Brush Background Texture (Optional)</label>
+                <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center">
+                  <input
+                    value={settingsForm.theme_footer_bg || ''}
+                    onChange={(e) => {
+                      setSettingsDirty(true);
+                      setSettingsForm({ ...settingsForm, theme_footer_bg: e.target.value });
+                    }}
+                    placeholder="/assets/theme/footer-bg.png or leave empty"
+                    className="flex-1 min-w-36 rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
+                  />
+                  <label className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer shrink-0">
+                    <Upload className="w-3.5 h-3.5" /> Upload
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        handleUploadImage(e.target.files?.[0], 'brand', (url) => {
+                          setSettingsDirty(true);
+                          setSettingsForm((prev) => ({ ...prev, theme_footer_bg: url }));
+                        })
+                      }
+                    />
+                  </label>
+                  <MediaPickButton
+                    onClick={() =>
+                      openMediaPicker(
+                        (url) => {
+                          setSettingsDirty(true);
+                          setSettingsForm((prev) => ({ ...prev, theme_footer_bg: url }));
+                        },
+                        'brand',
+                        'Footer Brush Background Texture'
+                      )
+                    }
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -4513,6 +5115,18 @@ export default function AdminPage() {
                         }}
                       />
                     </label>
+                    <MediaPickButton
+                      onClick={() =>
+                        openMediaPicker(
+                          (url) => {
+                            setSettingsDirty(true);
+                            setSettingsForm((prev) => ({ ...prev, logo_url: url }));
+                          },
+                          'brand',
+                          'Primary Brand Logo'
+                        )
+                      }
+                    />
                     <input
                       value={settingsForm.logo_url || ''}
                       onChange={(e) => {
@@ -4580,6 +5194,18 @@ export default function AdminPage() {
                         }}
                       />
                     </label>
+                    <MediaPickButton
+                      onClick={() =>
+                        openMediaPicker(
+                          (url) => {
+                            setSettingsDirty(true);
+                            setSettingsForm((prev) => ({ ...prev, logo_light_url: url }));
+                          },
+                          'brand',
+                          'Footer Light Brand Logo'
+                        )
+                      }
+                    />
                     <input
                       value={settingsForm.logo_light_url || ''}
                       onChange={(e) => {
@@ -4910,17 +5536,18 @@ export default function AdminPage() {
                   }}
                   onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
                   onFrameFit={(opts) => setFrameFitter(opts)}
+                  onPickMedia={openMediaPicker}
                 />
               </div>
 
-              {/* Subcategory Showcase Cards Admin Editor (16 cards across 4 categories) */}
+              {/* Subcategory Showcase Cards Admin Editor (Auto-synced from Product Subcategories) */}
               <div className="rounded-2xl border border-[#09226C]/15 bg-white p-4 space-y-4">
                 <div>
                   <h3 className="font-bold text-sm text-[#09226C]">
-                    Category Subcategory Showcase Cards (T-Shirts, Bottoms, Co-ords &amp; Sets, Hoodies &amp; Sweatshirts)
+                    Category Subcategory Showcase Cards (Synced from Product Subcategories)
                   </h3>
                   <p className="text-[11px] text-[#09226C]/65">
-                    Replace or customize the 4 visual subcategory cards shown on each category landing page.{' '}
+                    New subcategories added in Products appear here automatically. Empty subcategories (0 active products) auto-hide on the storefront. Upload a custom photo, choose from <strong>Library</strong>, or click <strong>Product</strong> to select from products assigned to that subcategory.{' '}
                     <span className="font-semibold text-[#09226C]">Suggested: {SUGGESTED_MEDIA.SUBCATEGORY_CARD}</span>
                   </p>
                 </div>
@@ -4930,69 +5557,179 @@ export default function AdminPage() {
                     const p = JSON.parse(settingsForm.subcategory_showcase_json || '{}');
                     if (p && typeof p === 'object') parsedOverrides = p;
                   } catch {}
-                  const updateSubCard = (catKey, cardIdx, patch) => {
+
+                  const getCardsForParent = (catKey) => {
+                    const serverCards = subcategoryShowcase?.[catKey]?.subcategories;
+                    const savedCards = parsedOverrides?.[catKey]?.subcategories;
+                    return savedCards || serverCards || DEFAULT_SUBCATEGORY_SHOWCASE[catKey].subcategories;
+                  };
+
+                  const commitParentCards = (catKey, nextList) => {
                     setSettingsDirty(true);
                     const curCat = parsedOverrides[catKey] || {};
-                    const baseList = curCat.subcategories || DEFAULT_SUBCATEGORY_SHOWCASE[catKey].subcategories;
-                    const nextList = baseList.map((sc, i) => (i === cardIdx ? { ...sc, ...patch } : sc));
                     const nextAll = { ...parsedOverrides, [catKey]: { ...curCat, subcategories: nextList } };
                     setSettingsForm({ ...settingsForm, subcategory_showcase_json: JSON.stringify(nextAll) });
                   };
+
+                  const updateSubCard = (catKey, cardIdx, patch) => {
+                    const baseList = getCardsForParent(catKey);
+                    commitParentCards(
+                      catKey,
+                      baseList.map((sc, i) => (i === cardIdx ? { ...sc, ...patch } : sc))
+                    );
+                  };
+
+                  const moveSubCard = (catKey, cardIdx, dir) => {
+                    const list = [...getCardsForParent(catKey)];
+                    const target = cardIdx + dir;
+                    if (target < 0 || target >= list.length) return;
+                    [list[cardIdx], list[target]] = [list[target], list[cardIdx]];
+                    commitParentCards(catKey, list);
+                  };
+
                   return (
                     <div className="grid lg:grid-cols-2 gap-4">
                       {Object.entries(DEFAULT_SUBCATEGORY_SHOWCASE).map(([catKey, catCfg]) => {
-                        const cards = parsedOverrides?.[catKey]?.subcategories || catCfg.subcategories;
+                        const cards = getCardsForParent(catKey);
+                        const serverMap = new Map(
+                          (subcategoryShowcase?.[catKey]?.subcategories || []).map((s) => [
+                            String(s.sub || s.title || '').toLowerCase(),
+                            s,
+                          ])
+                        );
                         return (
                           <div key={catKey} className="rounded-2xl border border-[#09226C]/12 bg-[#FFFDF8] p-3.5 space-y-2.5">
                             <p className="font-bold text-xs uppercase tracking-wider text-[#09226C]">{catCfg.heading}</p>
-                            {cards.map((sc, cIdx) => (
-                              <div key={cIdx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2 rounded-xl bg-white border border-[#09226C]/10 text-[11px]">
-                                <img
-                                  src={sc.img}
-                                  alt={sc.title}
-                                  className="w-12 h-9 rounded-lg object-cover border border-[#09226C]/15 shrink-0"
-                                />
-                                <input
-                                  value={sc.title}
-                                  placeholder="Title"
-                                  onChange={(e) => updateSubCard(catKey, cIdx, { title: e.target.value })}
-                                  className="w-28 rounded-lg border border-[#09226C]/15 px-2 py-1 font-bold"
-                                />
-                                <input
-                                  value={sc.img}
-                                  placeholder="Image URL"
-                                  onChange={(e) => updateSubCard(catKey, cIdx, { img: e.target.value })}
-                                  className="flex-1 min-w-[110px] rounded-lg border border-[#09226C]/15 px-2 py-1"
-                                />
-                                <label className="px-2 py-1 rounded-lg bg-[#FFF4D6] border border-[#FEB50D] font-bold cursor-pointer shrink-0">
-                                  Upload
-                                  <input
-                                    type="file"
-                                    accept="image/*"
-                                    className="hidden"
-                                    onChange={(e) =>
-                                      handleUploadImage(e.target.files?.[0], 'subcategories', (url) =>
-                                        updateSubCard(catKey, cIdx, { img: url })
-                                      )
-                                    }
-                                  />
-                                </label>
-                                <FrameFitButton
-                                  label="Fit"
-                                  onClick={() =>
-                                    setFrameFitter({
-                                      src: sc.img,
-                                      targetWidth: 1000,
-                                      targetHeight: 1250,
-                                      label: `Subcategory: ${sc.title}`,
-                                      folder: 'subcategories',
-                                      defaultBg: sc.bg || '#FFFDF8',
-                                      onApply: (url) => updateSubCard(catKey, cIdx, { img: url }),
-                                    })
-                                  }
-                                />
-                              </div>
-                            ))}
+                            {cards.map((sc, cIdx) => {
+                              const liveMeta = serverMap.get(String(sc.sub || sc.title || '').toLowerCase());
+                              const activeCount = liveMeta?.active_count;
+                              const prodImages = liveMeta?.product_images || [];
+                              return (
+                                <div key={`${sc.sub}-${cIdx}`} className="p-2.5 rounded-xl bg-white border border-[#09226C]/10 text-[11px] space-y-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <img
+                                        src={sc.img || prodImages[0]?.image_url || '/assets/products/mini-rebels-tee.jpg'}
+                                        alt={sc.title}
+                                        className="w-10 h-11 rounded-lg object-cover border border-[#09226C]/15 shrink-0"
+                                      />
+                                      <input
+                                        value={sc.title}
+                                        placeholder="Card Title"
+                                        onChange={(e) => updateSubCard(catKey, cIdx, { title: e.target.value })}
+                                        className="w-32 rounded-lg border border-[#09226C]/15 px-2 py-1 font-bold"
+                                      />
+                                      {activeCount !== undefined && (
+                                        <span
+                                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                            activeCount > 0
+                                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                              : 'bg-gray-100 text-gray-500 border border-gray-200'
+                                          }`}
+                                        >
+                                          {activeCount > 0 ? `${activeCount} active` : '0 active (hidden)'}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                      <label className="inline-flex items-center gap-1 font-bold text-[#09226C] cursor-pointer">
+                                        <input
+                                          type="checkbox"
+                                          checked={sc.enabled !== false}
+                                          onChange={(e) => updateSubCard(catKey, cIdx, { enabled: e.target.checked })}
+                                          className="accent-[#09226C]"
+                                        />
+                                        {sc.enabled !== false ? 'Show' : 'Hide'}
+                                      </label>
+                                      {cIdx > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => moveSubCard(catKey, cIdx, -1)}
+                                          className="px-1.5 py-0.5 rounded border border-[#09226C]/20 font-bold cursor-pointer"
+                                          title="Move up"
+                                        >
+                                          ↑
+                                        </button>
+                                      )}
+                                      {cIdx < cards.length - 1 && (
+                                        <button
+                                          type="button"
+                                          onClick={() => moveSubCard(catKey, cIdx, 1)}
+                                          className="px-1.5 py-0.5 rounded border border-[#09226C]/20 font-bold cursor-pointer"
+                                          title="Move down"
+                                        >
+                                          ↓
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <input
+                                      value={sc.img || ''}
+                                      placeholder="Image URL"
+                                      onChange={(e) => updateSubCard(catKey, cIdx, { img: e.target.value, custom_img: true })}
+                                      className="flex-1 min-w-[120px] rounded-lg border border-[#09226C]/15 px-2 py-1"
+                                    />
+                                    <label className="px-2 py-1 rounded-lg bg-[#FFF4D6] border border-[#FEB50D] font-bold cursor-pointer shrink-0">
+                                      Upload
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        onChange={(e) =>
+                                          handleUploadImage(e.target.files?.[0], 'subcategories', (url) =>
+                                            updateSubCard(catKey, cIdx, { img: url, custom_img: true })
+                                          )
+                                        }
+                                      />
+                                    </label>
+                                    <MediaPickButton
+                                      onClick={() =>
+                                        openMediaPicker(
+                                          (url) => updateSubCard(catKey, cIdx, { img: url, custom_img: true }),
+                                          'subcategories',
+                                          `Subcategory: ${sc.title}`
+                                        )
+                                      }
+                                    />
+                                    {prodImages.length > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setSubImgPickerTarget({
+                                            catKey,
+                                            cIdx,
+                                            title: sc.title,
+                                            sub: sc.sub,
+                                            productImages: prodImages,
+                                            onSelect: (url) => updateSubCard(catKey, cIdx, { img: url, custom_img: true }),
+                                          })
+                                        }
+                                        className="px-2 py-1 rounded-lg bg-[#EAF2FA] border border-[#09226C]/20 text-[#09226C] font-bold cursor-pointer shrink-0"
+                                        title="Pick photo from products in this subcategory"
+                                      >
+                                        Products ({prodImages.length})
+                                      </button>
+                                    )}
+                                    <FrameFitButton
+                                      label="Fit"
+                                      onClick={() =>
+                                        setFrameFitter({
+                                          src: sc.img,
+                                          targetWidth: 1000,
+                                          targetHeight: 1250,
+                                          label: `Subcategory: ${sc.title}`,
+                                          folder: 'subcategories',
+                                          defaultBg: sc.bg || '#FFFDF8',
+                                          onApply: (url) => updateSubCard(catKey, cIdx, { img: url, custom_img: true }),
+                                        })
+                                      }
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
                         );
                       })}
@@ -5016,6 +5753,7 @@ export default function AdminPage() {
                 }
                 onUpload={handleUploadImage}
                 onFrameFit={(opts) => setFrameFitter(opts)}
+                onPickMedia={openMediaPicker}
               />
 
               <OptionalShowcaseEditor
@@ -5033,6 +5771,7 @@ export default function AdminPage() {
                 }
                 onUpload={handleUploadImage}
                 onFrameFit={(opts) => setFrameFitter(opts)}
+                onPickMedia={openMediaPicker}
               />
             </div>
           </div>
@@ -6021,52 +6760,219 @@ export default function AdminPage() {
           document.body
         )}
 
-      {/* Media Library Modal */}
+      {/* Media Library & Interactive Media Picker Modal */}
       {mediaModalOpen &&
         createPortal(
-          <div className="fixed inset-0 z-[999] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-[#09226C]/15">
+          <div className="fixed inset-0 z-[1010] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-[#09226C]/15">
+              <div className="px-6 py-4 border-b border-[#09226C]/10 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-2xl text-[#09226C]">
+                    {mediaPickerTarget ? `Select Image — ${mediaPickerTarget.label}` : `Cloud Media Library (${mediaLibrary.length})`}
+                  </h2>
+                  <p className="text-[11px] text-[#09226C]/65">
+                    {mediaPickerTarget
+                      ? 'Click "Use Image" on any uploaded photo, or upload a new file right here.'
+                      : 'Search, filter, upload, copy URLs, or see where each cloud image is used across MOWS.'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#09226C] text-white text-xs font-bold cursor-pointer hover:bg-[#FEB50D] hover:text-[#09226C] transition">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>+ Upload Image</span>
+                    <input
+                      type="file"
+                      accept="image/*,.svg"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!f) return;
+                        const targetFolder = mediaFolderFilter !== 'all' ? mediaFolderFilter : mediaPickerTarget?.folder || 'uploads';
+                        await handleUploadImage(
+                          f,
+                          targetFolder,
+                          async (url) => {
+                            if (mediaPickerTarget) {
+                              mediaPickerTarget.onSelect(url);
+                              setMediaModalOpen(false);
+                              setMediaPickerTarget(null);
+                            } else {
+                              await loadMediaItems(mediaFolderFilter, mediaSearch);
+                            }
+                          },
+                          targetFolder === 'brand' || targetFolder === 'reviews'
+                        );
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMediaModalOpen(false);
+                      setMediaPickerTarget(null);
+                    }}
+                    className="p-1.5 rounded-full hover:bg-[#FFF9EB] text-[#09226C] cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="px-6 py-3 border-b border-[#09226C]/10 bg-[#FFF9EB]/50 flex flex-wrap items-center gap-2">
+                <input
+                  value={mediaSearch}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setMediaSearch(val);
+                    loadMediaItems(mediaFolderFilter, val);
+                  }}
+                  placeholder="Search filename, folder, or /api/media/..."
+                  className="flex-1 min-w-48 rounded-xl border border-[#09226C]/20 px-3 py-1.5 text-xs bg-white"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {['all', 'banners', 'products', 'colors', 'categories', 'collections', 'subcategories', 'brand', 'reviews'].map((fld) => (
+                    <button
+                      key={fld}
+                      type="button"
+                      onClick={() => {
+                        setMediaFolderFilter(fld);
+                        loadMediaItems(fld, mediaSearch);
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold capitalize cursor-pointer ${
+                        mediaFolderFilter === fld
+                          ? 'bg-[#09226C] text-white'
+                          : 'bg-white border border-[#09226C]/15 text-[#09226C] hover:bg-[#FFF4D6]'
+                      }`}
+                    >
+                      {fld}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-6 overflow-y-auto flex-1">
+                {mediaLoading ? (
+                  <p className="text-xs text-[#09226C]/65 text-center py-8">Loading Media Library...</p>
+                ) : mediaLibrary.length === 0 ? (
+                  <p className="text-xs text-[#09226C]/65 text-center py-8">
+                    No matching images found in this folder. Upload an image above or switch to &ldquo;All&rdquo;.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                    {mediaLibrary.map((m) => (
+                      <div key={m.id} className="rounded-2xl border border-[#09226C]/12 p-2 bg-[#FFF9EB]/50 space-y-1.5 text-[10px] flex flex-col justify-between">
+                        <div className="space-y-1">
+                          <img src={m.url} alt={m.original_name} className="w-full aspect-square object-cover rounded-xl bg-white" />
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="px-1.5 py-0.2 rounded bg-white border border-[#09226C]/15 font-bold text-[#09226C] uppercase text-[9px]">
+                              {m.folder || 'uploads'}
+                            </span>
+                            <span className="text-[#09226C]/55">{Math.max(1, Math.round((m.size || 0) / 1024))} KB</span>
+                          </div>
+                          <p className="font-bold truncate text-[#09226C]" title={m.original_name || m.url}>
+                            {m.original_name || m.url}
+                          </p>
+                          {Array.isArray(m.used_in) && m.used_in.length > 0 && (
+                            <p className="text-[9px] text-emerald-700 font-semibold truncate" title={m.used_in.join(', ')}>
+                              ✓ Used: {m.used_in[0]}
+                              {m.used_in.length > 1 ? ` +${m.used_in.length - 1}` : ''}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex justify-between items-center gap-1 pt-1">
+                          {mediaPickerTarget ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                mediaPickerTarget.onSelect(m.url);
+                                setMediaModalOpen(false);
+                                setMediaPickerTarget(null);
+                                showToast(`Selected ${m.original_name || m.url}`);
+                              }}
+                              className="flex-1 px-2 py-1 rounded-lg bg-[#FEB50D] text-[#09226C] font-extrabold cursor-pointer hover:brightness-95"
+                            >
+                              Use Image
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(m.url);
+                                showToast(`Copied ${m.url}`);
+                              }}
+                              className="px-2 py-1 rounded bg-[#09226C] text-white font-bold cursor-pointer"
+                            >
+                              Copy URL
+                            </button>
+                          )}
+                          {isOwner && !mediaPickerTarget && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const warn = m.used_in?.length
+                                  ? `Warning: this image is currently used in ${m.used_in.join(', ')}. Delete anyway?`
+                                  : 'Delete this uploaded image?';
+                                if (!confirm(warn)) return;
+                                await apiRequest(`/admin/media/${m.id}`, { method: 'DELETE' });
+                                loadMediaItems(mediaFolderFilter, mediaSearch);
+                              }}
+                              className="text-red-600 font-bold cursor-pointer px-1"
+                            >
+                              Del
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Subcategory Product-Photo Picker Modal */}
+      {subImgPickerTarget &&
+        createPortal(
+          <div className="fixed inset-0 z-[1015] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl border border-[#09226C]/15">
               <div className="px-6 py-4 border-b border-[#09226C]/10 flex items-center justify-between">
-                <h2 className="font-display text-2xl text-[#09226C]">Cloud Media Library ({mediaLibrary.length})</h2>
+                <div>
+                  <h2 className="font-display text-2xl text-[#09226C]">
+                    Pick Photo from {subImgPickerTarget.title} Products
+                  </h2>
+                  <p className="text-xs text-[#09226C]/65">
+                    Updates only this subcategory card — does not modify product galleries.
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setMediaModalOpen(false)}
+                  onClick={() => setSubImgPickerTarget(null)}
                   className="p-1.5 rounded-full hover:bg-[#FFF9EB] text-[#09226C] cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <div className="p-6 overflow-y-auto grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                {mediaLibrary.map((m) => (
-                  <div key={m.id} className="rounded-2xl border border-[#09226C]/12 p-2 bg-[#FFF9EB]/50 space-y-1.5 text-[10px]">
-                    <img src={m.url} alt={m.original_name} className="w-full aspect-square object-cover rounded-xl bg-white" />
-                    <p className="font-bold truncate text-[#09226C]" title={m.original_name}>{m.original_name || m.url}</p>
-                    <div className="flex justify-between items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(m.url);
-                          showToast(`Copied ${m.url}`);
-                        }}
-                        className="px-2 py-0.5 rounded bg-[#09226C] text-white font-bold cursor-pointer"
-                      >
-                        Copy URL
-                      </button>
-                      {isOwner && (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (!confirm('Delete this uploaded image?')) return;
-                            await apiRequest(`/admin/media/${m.id}`, { method: 'DELETE' });
-                            openMediaLibrary();
-                          }}
-                          className="text-red-600 font-bold cursor-pointer"
-                        >
-                          Del
-                        </button>
-                      )}
-                    </div>
-                  </div>
+              <div className="p-6 overflow-y-auto grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {subImgPickerTarget.productImages.map((pi, idx) => (
+                  <button
+                    key={`${pi.image_url}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      subImgPickerTarget.onSelect(pi.image_url);
+                      setSubImgPickerTarget(null);
+                      showToast(`Subcategory card photo updated from ${pi.product_name}`);
+                    }}
+                    className="group rounded-2xl border border-[#09226C]/12 p-2 bg-[#FFFDF8] hover:border-[#09226C] hover:bg-[#FFF9EB] text-left cursor-pointer space-y-1.5"
+                  >
+                    <img src={pi.image_url} alt={pi.product_name} className="w-full aspect-[4/5] object-cover object-top rounded-xl bg-white" />
+                    <p className="text-[11px] font-bold text-[#09226C] truncate">{pi.product_name}</p>
+                    <span className="inline-block px-2 py-0.5 rounded-full bg-[#FEB50D] text-[#09226C] text-[10px] font-bold">
+                      Select Photo
+                    </span>
+                  </button>
                 ))}
               </div>
             </div>

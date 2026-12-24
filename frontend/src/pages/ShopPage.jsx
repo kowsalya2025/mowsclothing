@@ -39,7 +39,7 @@ function getCategoryShowcaseKey(category = '') {
 export default function ShopPage({ mode = 'all' }) {
   const { slug: collectionParam } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { collections, categories, settings, sectionPreviews, catalogRules, recentlyPurchased, featuredStyles, cartCount, cartSavings, setCartOpen, loading: storeLoading, recordSearchQuery } = useStore();
+  const { collections, categories, subcategoryShowcase, settings, sectionPreviews, catalogRules, recentlyPurchased, featuredStyles, cartCount, cartSavings, setCartOpen, loading: storeLoading, recordSearchQuery } = useStore();
 
   const [products, setProducts] = useState([]);
   const [facets, setFacets] = useState({
@@ -101,13 +101,20 @@ export default function ShopPage({ mode = 'all' }) {
     }
   }, [settings.subcategory_showcase_json]);
   const baseShowcase = showcaseKey ? DEFAULT_SUBCATEGORY_SHOWCASE[showcaseKey] : null;
+  const serverShowcase = showcaseKey ? subcategoryShowcase?.[showcaseKey] : null;
+  const mergedSubcards = (
+    Array.isArray(serverShowcase?.subcategories)
+      ? serverShowcase.subcategories
+      : Array.isArray(showcaseOverrides?.[showcaseKey]?.subcategories)
+      ? showcaseOverrides[showcaseKey].subcategories
+      : baseShowcase?.subcategories || []
+  ).filter((sc) => sc && sc.enabled !== false && (sc.active_count === undefined || Number(sc.active_count) > 0));
   const showcase = baseShowcase
     ? {
         ...baseShowcase,
+        ...(serverShowcase || {}),
         ...(showcaseOverrides?.[showcaseKey] || {}),
-        subcategories: Array.isArray(showcaseOverrides?.[showcaseKey]?.subcategories)
-          ? showcaseOverrides[showcaseKey].subcategories
-          : baseShowcase.subcategories,
+        subcategories: mergedSubcards,
       }
     : null;
 
@@ -744,17 +751,30 @@ export default function ShopPage({ mode = 'all' }) {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {showcase.subcategories.map((sc) => {
+              {showcase.subcategories.map((sc, sIdx) => {
                 const isActiveSub = selectedSub.toLowerCase() === sc.sub.toLowerCase();
                 const linkedSubImgs = sectionPreviews?.subcategories?.[showcaseKey]?.[sc.sub] || [];
                 const subImgs = [sc.img, ...linkedSubImgs].filter(Boolean);
+                const toggleSubCard = () => {
+                  updateFilter('sub', isActiveSub ? '' : sc.sub);
+                  setTimeout(() => {
+                    document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }, 80);
+                };
                 return (
-                  <button
-                    key={sc.title}
-                    type="button"
+                  <div
+                    key={`${sc.sub}-${sc.title}-${sIdx}`}
+                    role="button"
+                    tabIndex={0}
                     onMouseEnter={() => setHoveredSubCard(sc.sub)}
                     onMouseLeave={() => setHoveredSubCard(null)}
-                    onClick={() => updateFilter('sub', isActiveSub ? '' : sc.sub)}
+                    onClick={toggleSubCard}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleSubCard();
+                      }
+                    }}
                     className={`group relative aspect-[4/5] rounded-2xl border overflow-hidden text-left transition-all cursor-pointer mows-card-hover bg-[#FFFDF8] ${
                       isActiveSub ? 'border-[#09226C] ring-2 ring-[#FEB50D]' : 'border-[#09226C]/12'
                     }`}
@@ -772,7 +792,7 @@ export default function ShopPage({ mode = 'all' }) {
                         <p className="font-nav text-[11px] text-[#09226C]/65 mt-0.5">{sc.subtitle}</p>
                       </div>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -980,7 +1000,7 @@ export default function ShopPage({ mode = 'all' }) {
       </div>
 
       {/* Main Content Area */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-8">
+      <div id="shop-products" className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 scroll-mt-36">
         <div className="grid lg:grid-cols-12 gap-8">
           {!isScopedCategoryOrStyle && (
             <aside className="hidden lg:block lg:col-span-3 bg-white rounded-3xl border border-[#09226C]/10 p-5 h-fit sticky top-40">

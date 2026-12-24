@@ -45,6 +45,12 @@ async function createConnection() {
   const db = client.db(dbName);
   await db.command({ ping: 1 });
 
+  // Prevent 32MB in-memory sort limit on Cloud Media Library queries
+  Promise.all([
+    db.collection('media').createIndex({ id: -1 }),
+    db.collection('media').createIndex({ folder: 1, id: -1 }),
+  ]).catch(() => {});
+
   cachedClient = client;
   cachedDb = db;
   lastPingAt = Date.now();

@@ -14,7 +14,13 @@ const {
   sendSuccess,
   slugify,
 } = require('../helpers/auth');
-const { hydrateProduct, getSettingsMap } = require('../helpers/productHelper');
+const {
+  hydrateProduct,
+  getSettingsMap,
+  resolveParentCategoryKey,
+  PARENT_CATEGORY_LABELS,
+  matchProductSubcategory,
+} = require('../helpers/productHelper');
 const { isSmtpConfigured, sendCampaignEmail } = require('../helpers/mailer');
 
 const router = express.Router();
@@ -175,13 +181,46 @@ async function handleSaveProduct(req, res, productId = null) {
       }
     }
 
+    let colorGalleries = existing?.color_galleries || [];
+    if (Array.isArray(data.color_galleries)) {
+      colorGalleries = [];
+      for (const cg of data.color_galleries) {
+        const cName = cleanString(cg?.color_name || '', 60);
+        if (!cName) continue;
+        const cHex = cleanString(cg?.color_hex || '#09226C', 20) || '#09226C';
+        const cImgs = [];
+        let cOrder = 1;
+        for (const img of cg.images || []) {
+          const url = cleanString(img?.image_url || '', 500);
+          if (!url) continue;
+          cImgs.push({
+            image_url: url,
+            view_type: ['front', 'back', 'side', 'detail', 'model', 'lifestyle'].includes(img.view_type)
+              ? img.view_type
+              : 'front',
+            alt_text: cleanString(img.alt_text || `${name} (${cName})`, 220),
+            sort_order: cOrder++,
+          });
+        }
+        colorGalleries.push({ color_name: cName, color_hex: cHex, images: cImgs });
+      }
+    }
+
+    const parentCategory = cleanString(data.parent_category || '', 80);
+    const subcategory = cleanString(data.subcategory || '', 80);
+    const resolvedCategory = cleanString(subcategory || data.category || parentCategory, 80);
+    const resolvedParentKey = resolveParentCategoryKey(parentCategory || resolvedCategory);
+    const resolvedParentLabel = parentCategory || PARENT_CATEGORY_LABELS[resolvedParentKey] || 'T-Shirts';
+
     const doc = {
       id: finalId,
       sku,
       slug,
       name,
       collection_id: collectionId,
-      category: cleanString(data.category, 80),
+      parent_category: resolvedParentLabel,
+      subcategory: subcategory || resolvedCategory,
+      category: resolvedCategory,
       short_description: cleanString(data.short_description || '', 300),
       description: String(data.description ?? name).trim(),
       price: Number(data.price),
@@ -204,6 +243,7 @@ async function handleSaveProduct(req, res, productId = null) {
       is_best_seller: data.is_best_seller ? 1 : 0,
       status: ['active', 'draft'].includes(data.status) ? data.status : 'active',
       images,
+      color_galleries: colorGalleries,
       variants,
       created_at: existing?.created_at || new Date().toISOString(),
     };
@@ -214,6 +254,40 @@ async function handleSaveProduct(req, res, productId = null) {
     } else {
       await db.collection('products').updateOne({ id: finalId }, { $set: doc });
       await logAudit(db, req.authUser, 'product.update', sku, name);
+    }
+
+    // Auto-create / sync subcategory showcase card if product has a subcategory under a parent category
+    if (doc.subcategory && ['tshirts', 'bottoms', 'coords', 'hoodies'].includes(resolvedParentKey)) {
+      try {
+        const settRow = await db.collection('site_settings').findOne({ setting_key: 'subcategory_showcase_json' });
+        let parsedSub = {};
+        if (settRow?.setting_value) {
+          const obj = JSON.parse(settRow.setting_value);
+          if (obj && typeof obj === 'object') parsedSub = obj;
+        }
+        const curParent = parsedSub[resolvedParentKey] || {};
+        const curList = Array.isArray(curParent.subcategories) ? [...curParent.subcategories] : [];
+        const hasMatch = curList.some((sc) =>
+          matchProductSubcategory({ subcategory: doc.subcategory, category: doc.category, name: doc.name }, sc?.sub || sc?.title || '')
+        );
+        if (!hasMatch && curList.length > 0) {
+          const previewImg = images[0]?.image_url || colorGalleries[0]?.images?.[0]?.image_url || '/assets/products/mini-rebels-tee.jpg';
+          curList.push({
+            title: doc.subcategory,
+            subtitle: `${resolvedParentLabel} Selection`,
+            sub: doc.subcategory,
+            img: previewImg,
+            bg: '#FFFDF8',
+            enabled: true,
+          });
+          parsedSub[resolvedParentKey] = { ...curParent, subcategories: curList };
+          await db.collection('site_settings').updateOne(
+            { setting_key: 'subcategory_showcase_json' },
+            { $set: { setting_key: 'subcategory_showcase_json', setting_value: JSON.stringify(parsedSub) } },
+            { upsert: true }
+          );
+        }
+      } catch {}
     }
 
     return sendSuccess(res, { id: finalId, message: 'Product saved successfully.' });
@@ -948,26 +1022,104 @@ router.post('/admin/upload', upload.single('image'), async (req, res) => {
 router.get('/admin/media', async (req, res) => {
   try {
     const db = await getDb();
-    const docs = await db
-      .collection('media')
-      .find({}, { projection: { data: 0 } })
-      .sort({ id: -1 })
-      .limit(150)
-      .toArray();
+    // Ensure index exists so MongoDB never exceeds 32MB in-memory sort limit
+    await db.collection('media').createIndex({ id: -1 }).catch(() => {});
+
+    const filter = {};
+    const folder = cleanString(req.query?.folder || '', 40).toLowerCase();
+    const q = cleanString(req.query?.q || '', 100).toLowerCase();
+    if (folder && folder !== 'all') {
+      filter.folder = folder;
+    }
+
+    let docs;
+    try {
+      docs = await db
+        .collection('media')
+        .find(filter, { projection: { data: 0 } })
+        .sort({ id: -1 })
+        .allowDiskUse(true)
+        .limit(400)
+        .toArray();
+    } catch {
+      docs = await db
+        .collection('media')
+        .find(filter, { projection: { data: 0 } })
+        .sort({ _id: -1 })
+        .limit(400)
+        .toArray();
+    }
+
+    if (q) {
+      docs = docs.filter((m) => {
+        const name = String(m.original_name || '').toLowerCase();
+        const url = `/api/media/${m.id}`;
+        const f = String(m.folder || '').toLowerCase();
+        return name.includes(q) || url.includes(q) || f.includes(q);
+      });
+    }
+
+    // Build light usage map so Admin can see where each uploaded asset is referenced
+    const [productsRaw, categoriesRaw, collectionsRaw, settingsRows] = await Promise.all([
+      db.collection('products').find({}, { projection: { name: 1, images: 1, color_galleries: 1 } }).toArray(),
+      db.collection('categories').find({}, { projection: { name: 1, image_url: 1, banner_image_url: 1, banner_images_json: 1 } }).toArray(),
+      db.collection('collections').find({}, { projection: { name: 1, image_url: 1, banner_image_url: 1, banner_images_json: 1 } }).toArray(),
+      db.collection('site_settings').find({}).toArray(),
+    ]);
+
+    const usageMap = new Map();
+    const trackUsage = (strOrUrl, label) => {
+      if (!strOrUrl) return;
+      const matches = String(strOrUrl).match(/\/api\/media\/\d+/g);
+      if (!matches) return;
+      for (const mUrl of matches) {
+        if (!usageMap.has(mUrl)) usageMap.set(mUrl, new Set());
+        usageMap.get(mUrl).add(label);
+      }
+    };
+
+    for (const p of productsRaw) {
+      for (const im of p.images || []) trackUsage(im?.image_url, `Product: ${p.name}`);
+      for (const cg of p.color_galleries || []) {
+        for (const im of cg?.images || []) trackUsage(im?.image_url, `Product (${cg.color_name}): ${p.name}`);
+      }
+    }
+    for (const c of categoriesRaw) {
+      trackUsage(c.image_url, `Category: ${c.name}`);
+      trackUsage(c.banner_image_url, `Category Banner: ${c.name}`);
+      trackUsage(c.banner_images_json, `Category Banner: ${c.name}`);
+    }
+    for (const c of collectionsRaw) {
+      trackUsage(c.image_url, `Style: ${c.name}`);
+      trackUsage(c.banner_image_url, `Style Banner: ${c.name}`);
+      trackUsage(c.banner_images_json, `Style Banner: ${c.name}`);
+    }
+    for (const s of settingsRows) {
+      if (String(s.setting_value || '').includes('/api/media/')) {
+        const prettyKey = String(s.setting_key || 'Setting').replace(/_json$/, '').replace(/_/g, ' ');
+        trackUsage(s.setting_value, `Setting: ${prettyKey}`);
+      }
+    }
+
     return sendSuccess(
       res,
-      docs.map((m) => ({
-        id: Number(m.id),
-        url: `/api/media/${m.id}`,
-        folder: m.folder || 'uploads',
-        original_name: m.original_name || '',
-        mime_type: m.mime_type || 'image/webp',
-        size: Number(m.size || 0),
-        created_at: m.created_at,
-      }))
+      docs.map((m) => {
+        const url = `/api/media/${m.id}`;
+        const used = Array.from(usageMap.get(url) || []).slice(0, 5);
+        return {
+          id: Number(m.id),
+          url,
+          folder: m.folder || 'uploads',
+          original_name: m.original_name || '',
+          mime_type: m.mime_type || 'image/webp',
+          size: Number(m.size || 0),
+          created_at: m.created_at,
+          used_in: used,
+        };
+      })
     );
   } catch (err) {
-    return sendError(res, err.message, 500);
+    return sendError(res, 'Could not load Media Library right now. Please try again.', 500);
   }
 });
 

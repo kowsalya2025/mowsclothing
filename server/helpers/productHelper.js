@@ -121,10 +121,286 @@ function getCatalogRules(settings = {}, activeProductsRaw = []) {
   };
 }
 
+const PARENT_CATEGORY_LABELS = {
+  tshirts: 'T-Shirts',
+  bottoms: 'Bottoms',
+  coords: 'Co-ords & Sets',
+  hoodies: 'Hoodies & Sweatshirts',
+};
+
+const DEFAULT_SUBCATEGORIES_BY_PARENT = {
+  tshirts: ['Oversized T-Shirts', 'Graphic T-Shirts', 'Printed T-Shirts', 'Casual T-Shirts'],
+  bottoms: ['Cargo Pants', 'Joggers', 'Shorts', 'Relaxed Pants'],
+  coords: ['Co-ordinated Sets', 'Striped Sets', 'Colour-Block Sets', 'Printed Sets', 'Casual Sets'],
+  hoodies: ['Pullover Hoodies', 'Zip Hoodies', 'Graphic Sweatshirts', 'Winter Picks'],
+};
+
+const SUBCATEGORY_SHOWCASE_META = {
+  tshirts: {
+    heading: 'Our T-Shirt Collection',
+    catParam: 't-shirts',
+    highlights: ['Premium Cotton', 'Super Soft', 'Trendy Designs', 'Made for Kids'],
+    subcategories: [
+      { title: 'Graphic Tees', subtitle: 'Express Yourself', sub: 'Graphic T-Shirts', aliases: ['graphic', 'graphic tees', 'graphic t-shirts', 'graphic t-shirt'], img: '/assets/subcategories/tshirts_graphic_tees.jpg', bg: '#EAF2FA' },
+      { title: 'Classic Tees', subtitle: 'Timeless Style', sub: 'Casual T-Shirts', aliases: ['casual', 'classic tees', 'casual t-shirts', 'classic'], img: '/assets/subcategories/tshirts_classic_tees.jpg', bg: '#FFF4D6' },
+      { title: 'Printed Tees', subtitle: 'Brighten Their Day', sub: 'Printed T-Shirts', aliases: ['printed', 'printed tees', 'printed t-shirts', 'printed t-shirt'], img: '/assets/subcategories/tshirts_colour_fun.jpg', bg: '#FFF4D6' },
+      { title: 'Oversized Tees', subtitle: 'Relaxed Fit', sub: 'Oversized T-Shirts', aliases: ['oversized', 'oversized tees', 'oversized t-shirts', 'oversized t-shirt'], img: '/assets/subcategories/tshirts_oversized_tees.jpg', bg: '#EAF2FA' },
+    ],
+  },
+  bottoms: {
+    heading: 'Our Bottoms Collection',
+    catParam: 'bottoms',
+    highlights: ['Soft Fabric', 'Perfect Fit', 'Everyday Comfort', 'Active Ready'],
+    subcategories: [
+      { title: 'Cargo Pants', subtitle: 'Adventure Ready', sub: 'Cargo Pants', aliases: ['cargo', 'cargo pant', 'cargo pants'], img: '/assets/subcategories/bottoms_cargo_pants.jpg', bg: '#FFF4D6' },
+      { title: 'Joggers', subtitle: 'Play Anytime', sub: 'Joggers', aliases: ['joggers', 'jogger'], img: '/assets/subcategories/bottoms_joggers.jpg', bg: '#EAF2FA' },
+      { title: 'Shorts', subtitle: 'Summer Vibes', sub: 'Shorts', aliases: ['shorts', 'short'], img: '/assets/subcategories/bottoms_shorts.jpg', bg: '#EAF2FA' },
+      { title: 'Relaxed Pants', subtitle: 'All Day Comfort', sub: 'Relaxed Pants', aliases: ['relaxed', 'relaxed pants', 'relaxed pant'], img: '/assets/subcategories/bottoms_relaxed_pants.jpg', bg: '#FFF4D6' },
+    ],
+  },
+  coords: {
+    heading: 'Our Co-ord Sets Collection',
+    catParam: 'co-ords-sets',
+    highlights: ['Trendy Sets', 'Soft & Breathable', 'Perfect Match', 'Made for Kids'],
+    subcategories: [
+      { title: 'Casual Sets', subtitle: 'Minimal & Stylish', sub: 'Co-ordinated Sets', aliases: ['set', 'casual sets', 'co-ordinated sets', 'coordinated sets', 'co-ord sets', 'co-ords & sets'], img: '/assets/subcategories/coords_solid_sets.jpg', bg: '#EAF2FA' },
+      { title: 'Striped Sets', subtitle: 'Classic & Cool', sub: 'Striped Sets', aliases: ['striped', 'striped sets'], img: '/assets/subcategories/coords_striped_sets.jpg', bg: '#EAF2FA' },
+      { title: 'Colour-Block Sets', subtitle: 'Stand Out', sub: 'Colour-Block Sets', aliases: ['colorblock', 'colour-block', 'colour-block sets', 'colorblock sets'], img: '/assets/subcategories/coords_colour_block_sets.jpg', bg: '#FFF4D6' },
+      { title: 'Printed Sets', subtitle: 'Fun & Playful', sub: 'Printed Sets', aliases: ['printed sets'], img: '/assets/subcategories/coords_printed_sets.jpg', bg: '#FFF4D6' },
+    ],
+  },
+  hoodies: {
+    heading: 'Our Hoodies & Sweatshirts',
+    catParam: 'hoodies-sweatshirts',
+    highlights: ['Premium Fleece', 'Ultra Soft', 'Keep Warm', 'Trendy Look'],
+    subcategories: [
+      { title: 'Pullover Hoodies', subtitle: 'Stay Cozy', sub: 'Pullover Hoodies', aliases: ['hoodie', 'hoodies', 'pullover hoodies'], img: '/assets/subcategories/hoodies_hoodies.jpg', bg: '#EAF2FA' },
+      { title: 'Zip Hoodies', subtitle: 'Easy Layer', sub: 'Zip Hoodies', aliases: ['zip', 'zip hoodies', 'zip hoodie'], img: '/assets/subcategories/hoodies_zip_hoodies.jpg', bg: '#FFF4D6' },
+      { title: 'Graphic Sweatshirts', subtitle: 'All Day Style', sub: 'Graphic Sweatshirts', aliases: ['sweatshirt', 'sweatshirts', 'graphic sweatshirts'], img: '/assets/subcategories/hoodies_sweatshirts.jpg', bg: '#FFF4D6' },
+      { title: 'Winter Picks', subtitle: 'Be Ready', sub: 'Winter Picks', aliases: ['warm', 'winter picks'], img: '/assets/subcategories/hoodies_winter_picks.jpg', bg: '#EAF2FA' },
+    ],
+  },
+};
+
+function normTaxText(val = '') {
+  return String(val || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function resolveParentCategoryKey(rawCat = '') {
+  const l = normTaxText(rawCat).toLowerCase();
+  if (!l) return 'tshirts';
+  if (l === 'hoodies' || l.includes('hoodie') || l.includes('sweatshirt') || l.includes('winter')) return 'hoodies';
+  if (l === 'coords' || l.includes('co-ord') || l.includes('coord') || l.includes('co-ordinated') || l.includes('set')) return 'coords';
+  if (l === 'bottoms' || l.includes('cargo') || l.includes('jogger') || l.includes('short') || l.includes('pant') || l.includes('bottom')) return 'bottoms';
+  if (l === 'tshirts' || l.includes('t-shirt') || l.includes('tshirt') || /\btee(s)?\b/i.test(l)) return 'tshirts';
+  return l.replace(/[^a-z0-9]+/g, '-');
+}
+
+function inferProductTaxonomy(doc = {}) {
+  const explicitParent = normTaxText(doc.parent_category || '');
+  const explicitSub = normTaxText(doc.subcategory || '');
+  const rawCat = normTaxText(doc.category || '');
+  const parentSource = explicitParent || rawCat;
+  const parentKey = resolveParentCategoryKey(parentSource);
+  const parentLabel = PARENT_CATEGORY_LABELS[parentKey] || explicitParent || rawCat || 'T-Shirts';
+
+  let subLabel = explicitSub || rawCat;
+  const subL = subLabel.toLowerCase();
+  if (!explicitSub) {
+    if (subL === 'hoodies' || subL === 'hoodie') subLabel = 'Pullover Hoodies';
+    else if (subL === 'co-ordinated sets' || subL === 'coordinated sets') subLabel = 'Co-ordinated Sets';
+  }
+  return {
+    parentKey,
+    parent_category: parentLabel,
+    subcategory: subLabel || parentLabel,
+  };
+}
+
+function matchProductSubcategory(prod = {}, subQuery = '') {
+  const sq = normTaxText(subQuery).toLowerCase();
+  if (!sq) return true;
+  const pSub = normTaxText(prod.subcategory || '').toLowerCase();
+  const pCat = normTaxText(prod.category || '').toLowerCase();
+  const pName = normTaxText(prod.name || '').toLowerCase();
+
+  // Check exact match or explicit alias mapping across showcase definitions
+  for (const cfg of Object.values(SUBCATEGORY_SHOWCASE_META)) {
+    for (const sc of cfg.subcategories) {
+      const candidates = [sc.sub, sc.title, ...(sc.aliases || [])].map((x) => normTaxText(x).toLowerCase());
+      if (candidates.includes(sq)) {
+        // Match against product's subcategory/category (plus zip/sweatshirt/colorblock/striped exact markers if subcategory equals legacy name)
+        if (candidates.includes(pSub) || candidates.includes(pCat)) return true;
+        if (sc.sub === 'Zip Hoodies' && pCat.includes('hoodie') && pName.includes('zip')) return true;
+        if (sc.sub === 'Colour-Block Sets' && pCat.includes('set') && (pName.includes('colorblock') || pName.includes('colour'))) return true;
+        if (sc.sub === 'Striped Sets' && pCat.includes('set') && pName.includes('stripe')) return true;
+        if (sc.sub === 'Printed Sets' && pCat.includes('set') && pName.includes('print')) return true;
+        if (sc.sub === 'Winter Picks' && (pCat.includes('hoodie') || pCat.includes('sweatshirt')) && pName.includes('winter')) return true;
+        if (sc.sub === 'Graphic Sweatshirts' && pCat.includes('sweatshirt')) return true;
+        return false;
+      }
+    }
+  }
+  return pSub === sq || pCat === sq;
+}
+
+function buildDynamicSubcategoryShowcase(settings = {}, hydratedActiveProducts = []) {
+  let savedOverrides = {};
+  if (settings.subcategory_showcase_json) {
+    try {
+      const parsed = JSON.parse(settings.subcategory_showcase_json);
+      if (parsed && typeof parsed === 'object') savedOverrides = parsed;
+    } catch {}
+  }
+
+  const result = {};
+  for (const [parentKey, baseCfg] of Object.entries(SUBCATEGORY_SHOWCASE_META)) {
+    const customParent = savedOverrides[parentKey] || {};
+    const savedList = Array.isArray(customParent.subcategories) ? customParent.subcategories : [];
+    const baseCards = baseCfg.subcategories;
+
+    const findCanonicalSubKey = (rawCard) => {
+      const sVal = normTaxText(rawCard?.sub || '').toLowerCase();
+      const tVal = normTaxText(rawCard?.title || '').toLowerCase();
+      for (const bc of baseCards) {
+        const candidates = [bc.sub, bc.title, ...(bc.aliases || [])].map((x) => normTaxText(x).toLowerCase());
+        if ((sVal && candidates.includes(sVal)) || (tVal && candidates.includes(tVal))) {
+          return normTaxText(bc.sub).toLowerCase();
+        }
+      }
+      return sVal || tVal;
+    };
+
+    const mergedMap = new Map();
+    const order = [];
+    const addOrMerge = (rawCard) => {
+      const subVal = normTaxText(rawCard?.sub || rawCard?.title || '');
+      if (!subVal) return;
+      const key = findCanonicalSubKey(rawCard);
+      if (!mergedMap.has(key)) {
+        order.push(key);
+        mergedMap.set(key, {
+          title: normTaxText(rawCard?.title || subVal),
+          subtitle: normTaxText(rawCard?.subtitle || 'Explore Collection'),
+          sub: subVal,
+          img: String(rawCard?.img || '').trim(),
+          bg: rawCard?.bg || '#FFFDF8',
+          enabled: rawCard?.enabled !== false,
+          custom_img: Boolean(rawCard?.custom_img),
+        });
+      } else {
+        const prev = mergedMap.get(key);
+        mergedMap.set(key, {
+          ...prev,
+          ...rawCard,
+          title: normTaxText(prev.title || rawCard?.title),
+          subtitle: normTaxText(prev.subtitle || rawCard?.subtitle),
+          sub: prev.sub,
+          img: String(prev.img || rawCard?.img || '').trim(),
+          enabled: prev.enabled !== false,
+        });
+      }
+    };
+
+    // Start from saved admin order if present, then append any defaults not yet present
+    if (savedList.length > 0) {
+      savedList.forEach(addOrMerge);
+      baseCards.forEach(addOrMerge);
+    } else {
+      baseCards.forEach(addOrMerge);
+    }
+
+    // Scan active products in this parent category and ensure any custom subcategory gets auto-created
+    const parentProducts = hydratedActiveProducts.filter(
+      (p) => resolveParentCategoryKey(p.parent_category || p.category) === parentKey
+    );
+    for (const p of parentProducts) {
+      const tax = inferProductTaxonomy(p);
+      const subName = normTaxText(tax.subcategory || '');
+      if (!subName) continue;
+      // See if an existing showcase card matches this product's subcategory
+      const matchedKey = order.find((k) => {
+        const card = mergedMap.get(k);
+        return matchProductSubcategory(p, card.sub);
+      });
+      if (!matchedKey) {
+        addOrMerge({
+          title: subName,
+          subtitle: `${parentLabelSafe(parentKey)} Selection`,
+          sub: subName,
+          img: p.primary_image || '',
+          bg: '#FFFDF8',
+          enabled: true,
+        });
+      }
+    }
+
+    const cards = order.map((key) => {
+      const card = mergedMap.get(key);
+      const matchingProds = parentProducts.filter((p) => matchProductSubcategory(p, card.sub));
+      const productImages = [];
+      const seenUrl = new Set();
+      for (const mp of matchingProds) {
+        for (const im of mp.images || []) {
+          const url = String(im?.image_url || '').trim();
+          if (url && !seenUrl.has(url)) {
+            seenUrl.add(url);
+            productImages.push({
+              product_id: mp.id,
+              product_name: mp.name,
+              image_url: url,
+              view_type: im.view_type || 'front',
+            });
+          }
+        }
+      }
+      const fallbackProdImg = productImages[0]?.image_url || '';
+      const resolvedImg = card.img || fallbackProdImg || '/assets/products/mini-rebels-tee.jpg';
+      return {
+        ...card,
+        img: resolvedImg,
+        active_count: matchingProds.length,
+        product_images: productImages.slice(0, 24),
+        auto_hidden: matchingProds.length === 0,
+      };
+    });
+
+    result[parentKey] = {
+      heading: customParent.heading || baseCfg.heading,
+      catParam: baseCfg.catParam,
+      highlights: Array.isArray(customParent.highlights) ? customParent.highlights : baseCfg.highlights,
+      subcategories: cards,
+    };
+  }
+  return result;
+}
+
+function parentLabelSafe(k) {
+  return PARENT_CATEGORY_LABELS[k] || 'MOWS';
+}
+
 function hydrateProduct(doc, collectionMap = new Map(), catalogRules = null) {
   if (!doc) return null;
   const col = doc.collection_id ? collectionMap.get(Number(doc.collection_id)) : null;
   const imgs = Array.isArray(doc.images) ? [...doc.images].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)) : [];
+  const rawColorGalleries = Array.isArray(doc.color_galleries) ? doc.color_galleries : [];
+  const colorGalleries = rawColorGalleries
+    .filter((cg) => cg && (cg.color_name || '').trim())
+    .map((cg) => ({
+      color_name: String(cg.color_name).trim(),
+      color_hex: String(cg.color_hex || '#09226C').trim() || '#09226C',
+      images: Array.isArray(cg.images)
+        ? cg.images
+            .filter((im) => im && String(im.image_url || '').trim())
+            .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
+            .map((im, i) => ({
+              image_url: String(im.image_url).trim(),
+              view_type: im.view_type || 'front',
+              alt_text: im.alt_text || `${doc.name || ''} (${cg.color_name})`,
+              sort_order: Number(im.sort_order || i + 1),
+            }))
+        : [],
+    }));
   const vars = Array.isArray(doc.variants)
     ? [...doc.variants]
         .sort((a, b) => (a.id || 0) - (b.id || 0))
@@ -183,18 +459,22 @@ function hydrateProduct(doc, collectionMap = new Map(), catalogRules = null) {
     }
   }
 
+  const taxonomy = inferProductTaxonomy(doc);
   return {
     ...doc,
     _id: undefined,
     id: Number(doc.id),
+    parent_category: taxonomy.parent_category,
+    subcategory: taxonomy.subcategory,
     gender: String(doc.gender || 'Boys').trim() || 'Boys',
     collection_id: doc.collection_id ? Number(doc.collection_id) : null,
     collection_name: doc.collection_name || col?.name || null,
     collection_slug: doc.collection_slug || col?.slug || null,
     price,
     compare_at_price: compareAt,
-    primary_image: imgs[0]?.image_url || '/assets/products/mini-rebels-tee.jpg',
+    primary_image: imgs[0]?.image_url || colorGalleries[0]?.images?.[0]?.image_url || '/assets/products/mini-rebels-tee.jpg',
     images: imgs,
+    color_galleries: colorGalleries,
     colors: Array.from(colorsMap.values()),
     sizes,
     total_stock: totalStock,
@@ -380,8 +660,15 @@ async function getSettingsMap(db) {
 module.exports = {
   DEFAULT_AGE_CATEGORIES,
   DEFAULT_GENDER_OPTIONS,
+  PARENT_CATEGORY_LABELS,
+  DEFAULT_SUBCATEGORIES_BY_PARENT,
+  SUBCATEGORY_SHOWCASE_META,
   normSizeKey,
   getCatalogRules,
+  resolveParentCategoryKey,
+  inferProductTaxonomy,
+  matchProductSubcategory,
+  buildDynamicSubcategoryShowcase,
   hydrateProduct,
   matchCategoryProduct,
   getPreviewImagesForLink,
