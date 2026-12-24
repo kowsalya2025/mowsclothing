@@ -6,8 +6,6 @@ import {
   DEFAULT_AGE_CATEGORIES,
   DEFAULT_CUSTOMER_GALLERY,
   DEFAULT_GENDER_OPTIONS,
-  DEFAULT_SHOP_FILTER_HIERARCHY,
-  DEFAULT_SHOP_INLINE_FILTERS,
   DEFAULT_SHOP_THE_LOOK,
   DEFAULT_SUBCATEGORY_SHOWCASE,
   extractActiveBannerItems,
@@ -16,8 +14,6 @@ import {
   normalizeCategorySlug,
   parseJsonList,
   resolveBannerDestinationLink,
-  resolveShopFilterHierarchy,
-  resolveShopInlineFilters,
 } from '../lib/fallbackData';
 import { useStore } from '../context/StoreContext';
 import ProductCard from '../components/ProductCard';
@@ -589,291 +585,6 @@ export default function ShopPage({ mode = 'all' }) {
     );
   };
 
-  const renderInlineStyleCard = () => {
-    const fitOptions = Array.isArray(facets.fit_types) ? facets.fit_types : [];
-    const styleCollections = !collectionParam
-      ? (Array.isArray(facets.collections) && facets.collections.length ? facets.collections : [])
-      : [];
-    if (!fitOptions.length && !styleCollections.length) return null;
-    const activeColLabel = styleCollections.find((c) => c.slug === selectedCollection)?.name || '';
-    const hasActiveStyle = Boolean((!collectionParam && selectedCollection) || selectedFit);
-
-    return (
-      <div className="col-span-full rounded-2xl bg-[#FFF4D6]/65 border border-[#FEB50D]/45 p-4 sm:p-5 shadow-2xs my-1">
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <div className="inline-flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-[#09226C]" />
-            <h3 className="font-nav font-extrabold text-sm sm:text-base text-[#09226C]">
-              Filter By Styles &amp; Fit
-            </h3>
-            {(activeColLabel || selectedFit) && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
-                {[activeColLabel, selectedFit].filter(Boolean).join(' · ')}
-              </span>
-            )}
-          </div>
-          {hasActiveStyle && (
-            <button
-              type="button"
-              onClick={() => {
-                const next = new URLSearchParams(searchParams);
-                if (!collectionParam) next.delete('collection');
-                next.delete('fit_type');
-                next.delete('page');
-                setSearchParams(next);
-              }}
-              className="text-xs font-bold text-[#09226C] underline decoration-[#FEB50D] underline-offset-2 cursor-pointer"
-            >
-              Clear Style
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {styleCollections.map((col) => {
-            const active = selectedCollection === col.slug;
-            return (
-              <button
-                key={col.slug}
-                type="button"
-                onClick={() => updateFilter('collection', active ? '' : col.slug)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                  active
-                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
-                    : 'border-[#09226C]/15 bg-white text-[#09226C] hover:border-[#09226C]/45'
-                }`}
-              >
-                <span>{col.name}</span>
-              </button>
-            );
-          })}
-          {fitOptions.map((fit) => {
-            const active = selectedFit === fit;
-            return (
-              <button
-                key={fit}
-                type="button"
-                onClick={() => updateFilter('fit_type', active ? '' : fit)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                  active
-                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
-                    : 'border-[#09226C]/15 bg-[#FFF9EB] text-[#09226C] hover:border-[#09226C]/45'
-                }`}
-              >
-                <span>{fit}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
-
-  const renderInlineGenderCard = () => {
-    if (!activeGenderOptions.length && !selectedGender) return null;
-    return (
-      <div key="inline-gender" className="col-span-full rounded-2xl bg-[#FFFDF8] border border-[#09226C]/15 p-4 sm:p-5 shadow-2xs my-1">
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <div className="inline-flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-[#09226C]" />
-            <h3 className="font-nav font-extrabold text-sm sm:text-base text-[#09226C]">
-              Filter By Gender
-            </h3>
-            {selectedGender && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
-                {selectedGender}
-              </span>
-            )}
-          </div>
-          {selectedGender && (
-            <button
-              type="button"
-              onClick={() => updateFilter('gender', '')}
-              className="text-xs font-bold text-[#09226C] underline decoration-[#FEB50D] underline-offset-2 cursor-pointer"
-            >
-              Clear Gender
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {activeGenderOptions.map((g) => {
-            const active = selectedGender.toLowerCase() === String(g.label || '').toLowerCase();
-            return (
-              <button
-                key={g.id || g.label}
-                type="button"
-                onClick={() => updateFilter('gender', active ? '' : g.label)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                  active
-                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
-                    : 'border-[#09226C]/15 bg-[#FFF9EB] text-[#09226C] hover:border-[#09226C]/45'
-                }`}
-              >
-                <span>{g.label}</span>
-                {typeof g.product_count === 'number' && g.product_count > 0 && (
-                  <span className={`text-[10px] ${active ? 'text-[#FEB50D]' : 'text-[#09226C]/55'}`}>
-                    ({g.product_count})
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
-
-  const renderInlineCategoryCard = () => {
-    const catList = Array.isArray(facets.categories) ? facets.categories : [];
-    if (!catList.length && !selectedCategory) return null;
-    return (
-      <div key="inline-category" className="col-span-full rounded-2xl bg-[#FFFDF8] border border-[#09226C]/15 p-4 sm:p-5 shadow-2xs my-1">
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <div className="inline-flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-[#09226C]" />
-            <h3 className="font-nav font-extrabold text-sm sm:text-base text-[#09226C]">
-              Filter By Category
-            </h3>
-            {selectedCategory && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
-                {selectedCategory}
-              </span>
-            )}
-          </div>
-          {selectedCategory && (
-            <button
-              type="button"
-              onClick={() => updateFilter('category', '')}
-              className="text-xs font-bold text-[#09226C] underline decoration-[#FEB50D] underline-offset-2 cursor-pointer"
-            >
-              Clear Category
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {catList.map((cat) => {
-            const active = selectedCategory.toLowerCase() === cat.toLowerCase();
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => updateFilter('category', active ? '' : cat)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                  active
-                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
-                    : 'border-[#09226C]/15 bg-[#FFF9EB] text-[#09226C] hover:border-[#09226C]/45'
-                }`}
-              >
-                <span>{cat}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
-
-  const renderInlineSleeveCard = () => {
-    const list = Array.isArray(facets.sleeve_types) ? facets.sleeve_types : [];
-    if (!list.length && !selectedSleeve) return null;
-    return (
-      <div key="inline-sleeve" className="col-span-full rounded-2xl bg-[#FFFDF8] border border-[#09226C]/15 p-4 sm:p-5 shadow-2xs my-1">
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <div className="inline-flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-[#09226C]" />
-            <h3 className="font-nav font-extrabold text-sm sm:text-base text-[#09226C]">
-              Filter By Sleeve Type
-            </h3>
-            {selectedSleeve && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
-                {selectedSleeve}
-              </span>
-            )}
-          </div>
-          {selectedSleeve && (
-            <button
-              type="button"
-              onClick={() => updateFilter('sleeve_type', '')}
-              className="text-xs font-bold text-[#09226C] underline decoration-[#FEB50D] underline-offset-2 cursor-pointer"
-            >
-              Clear Sleeve
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {list.map((sl) => {
-            const active = selectedSleeve === sl;
-            return (
-              <button
-                key={sl}
-                type="button"
-                onClick={() => updateFilter('sleeve_type', active ? '' : sl)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                  active
-                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
-                    : 'border-[#09226C]/15 bg-[#FFF9EB] text-[#09226C] hover:border-[#09226C]/45'
-                }`}
-              >
-                <span>{sl}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
-
-  const renderInlineNeckCard = () => {
-    const list = Array.isArray(facets.neck_styles) ? facets.neck_styles : [];
-    if (!list.length && !selectedNeck) return null;
-    return (
-      <div key="inline-neck" className="col-span-full rounded-2xl bg-[#FFFDF8] border border-[#09226C]/15 p-4 sm:p-5 shadow-2xs my-1">
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <div className="inline-flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-[#09226C]" />
-            <h3 className="font-nav font-extrabold text-sm sm:text-base text-[#09226C]">
-              Filter By Neck Style
-            </h3>
-            {selectedNeck && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
-                {selectedNeck}
-              </span>
-            )}
-          </div>
-          {selectedNeck && (
-            <button
-              type="button"
-              onClick={() => updateFilter('neck_style', '')}
-              className="text-xs font-bold text-[#09226C] underline decoration-[#FEB50D] underline-offset-2 cursor-pointer"
-            >
-              Clear Neck
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {list.map((nk) => {
-            const active = selectedNeck === nk;
-            return (
-              <button
-                key={nk}
-                type="button"
-                onClick={() => updateFilter('neck_style', active ? '' : nk)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                  active
-                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
-                    : 'border-[#09226C]/15 bg-[#FFF9EB] text-[#09226C] hover:border-[#09226C]/45'
-                }`}
-              >
-                <span>{nk}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
-
   const SidebarAllCategories = ({ showCategoryFilter = true } = {}) => (
     <div className="space-y-6">
       {showCategoryFilter && (
@@ -1261,8 +972,8 @@ export default function ShopPage({ mode = 'all' }) {
             </select>
           )}
 
-          {/* Gender Filter (shown whenever enabled genders with available products exist) */}
-          {(activeGenderOptions.length > 0 || selectedGender) && (
+          {/* Gender Filter (shown whenever multiple active genders have available products or selected) */}
+          {(activeGenderOptions.length > 1 || selectedGender) && (
             <select
               value={selectedGender}
               onChange={(e) => updateFilter('gender', e.target.value)}
@@ -1431,77 +1142,25 @@ export default function ShopPage({ mode = 'all' }) {
               <>
                 <div className={`grid grid-cols-1 sm:grid-cols-2 ${isScopedCategoryOrStyle ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-3.5 sm:gap-4`}>
                   {(() => {
-                    const inlineRenderers = {
-                      color: () => renderInlineColorCard(),
-                      age: () => renderInlineAgeCard(),
-                      gender: () => renderInlineGenderCard(),
-                      style: () => renderInlineStyleCard(),
-                      category: () => renderInlineCategoryCard(),
-                      sleeve: () => renderInlineSleeveCard(),
-                      neck: () => renderInlineNeckCard(),
-                    };
-                    const hierarchy = resolveShopFilterHierarchy(settings?.shop_filter_hierarchy_json);
-                    const isCategoryScope = Boolean(selectedCategory || selectedSub) && !collectionParam;
-                    const isCollectionScope = Boolean(collectionParam || (!selectedCategory && selectedCollection));
-                    const scopeAllowedKeys = isCollectionScope
-                      ? new Set(hierarchy.collection)
-                      : isCategoryScope
-                      ? new Set(hierarchy.category)
-                      : null;
-
-                    const isRedundantSingleInNarrowScope = (k) => {
-                      if (!hierarchy.auto_hide_single || !scopeAllowedKeys) return false;
-                      if (k === 'gender') return activeGenderOptions.length <= 1;
-                      if (k === 'category') return (facets.categories?.length || 0) <= 1;
-                      if (k === 'sleeve') return (facets.sleeve_types?.length || 0) <= 1;
-                      if (k === 'neck') return (facets.neck_styles?.length || 0) <= 1;
-                      if (k === 'style') {
-                        const colCnt = !collectionParam ? (facets.collections?.length || 0) : 0;
-                        const fitCnt = facets.fit_types?.length || 0;
-                        return colCnt + fitCnt <= 1;
-                      }
-                      return false;
-                    };
-
-                    const activeInlineNodes = resolveShopInlineFilters(settings?.shop_inline_filters_json)
-                      .filter((f) => (scopeAllowedKeys ? scopeAllowedKeys.has(f.key) : f.enabled))
-                      .filter((f) => !isRedundantSingleInNarrowScope(f.key))
-                      .map((f) => ({ key: f.key, node: inlineRenderers[f.key]?.() || null }))
-                      .filter((x) => Boolean(x.node));
-
-                    const chunks = [];
-                    const slotSize = 4;
-                    let idx = 0;
-                    let slot = 0;
-                    const firstSlice = products.length >= 4 ? 4 : products.length >= 2 ? 2 : products.length;
-                    if (firstSlice > 0) {
-                      products.slice(0, firstSlice).forEach((product) => {
-                        chunks.push(<ProductCard key={product.id} product={product} />);
-                      });
-                      idx = firstSlice;
-                      if (activeInlineNodes[slot]) {
-                        chunks.push(<div key={`slot-${activeInlineNodes[slot].key}`} className="col-span-full">{activeInlineNodes[slot].node}</div>);
-                        slot += 1;
-                      }
-                    }
-
-                    while (idx < products.length) {
-                      products.slice(idx, idx + slotSize).forEach((product) => {
-                        chunks.push(<ProductCard key={product.id} product={product} />);
-                      });
-                      idx += slotSize;
-                      if (activeInlineNodes[slot]) {
-                        chunks.push(<div key={`slot-${activeInlineNodes[slot].key}`} className="col-span-full">{activeInlineNodes[slot].node}</div>);
-                        slot += 1;
-                      }
-                    }
-
-                    while (slot < activeInlineNodes.length) {
-                      chunks.push(<div key={`slot-${activeInlineNodes[slot].key}`} className="col-span-full">{activeInlineNodes[slot].node}</div>);
-                      slot += 1;
-                    }
-
-                    return chunks;
+                    const b1End = products.length >= 4 ? 4 : products.length >= 2 ? 2 : products.length;
+                    const batch1 = products.slice(0, b1End);
+                    const batch2 = products.slice(b1End, b1End + 4);
+                    const batchRest = products.slice(b1End + 4);
+                    return (
+                      <>
+                        {batch1.map((product) => (
+                          <ProductCard key={product.id} product={product} />
+                        ))}
+                        {renderInlineColorCard()}
+                        {batch2.map((product) => (
+                          <ProductCard key={product.id} product={product} />
+                        ))}
+                        {renderInlineAgeCard()}
+                        {batchRest.map((product) => (
+                          <ProductCard key={product.id} product={product} />
+                        ))}
+                      </>
+                    );
                   })()}
                 </div>
 

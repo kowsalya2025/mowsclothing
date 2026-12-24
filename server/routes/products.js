@@ -192,6 +192,46 @@ router.get('/products', async (req, res) => {
     if (req.query.best_sellers === '1') {
       availableContextPool = availableContextPool.filter((p) => Number(p.is_best_seller) === 1 || Number(p.is_featured) === 1);
     }
+    if (req.query.sub) {
+      const subClean = cleanString(req.query.sub, 100);
+      availableContextPool = availableContextPool.filter((p) => matchProductSubcategory(p, subClean));
+    }
+    if (req.query.min_price !== undefined && req.query.min_price !== '' && !Number.isNaN(Number(req.query.min_price))) {
+      const minP = Number(req.query.min_price);
+      availableContextPool = availableContextPool.filter((p) => p.price >= minP);
+    }
+    if (req.query.max_price !== undefined && req.query.max_price !== '' && !Number.isNaN(Number(req.query.max_price))) {
+      const maxP = Number(req.query.max_price);
+      availableContextPool = availableContextPool.filter((p) => p.price <= maxP);
+    }
+    let searchQueryLowerFacet = '';
+    if (req.query.search) {
+      searchQueryLowerFacet = cleanString(req.query.search, 120).toLowerCase();
+      const tokens = searchQueryLowerFacet.split(/\s+/).filter(Boolean);
+      availableContextPool = availableContextPool.filter((p) => {
+        const colorNames = (p.colors || []).map((c) => String(c.name || '').toLowerCase()).join(' ');
+        const haystack = [
+          p.name || '',
+          p.sku || '',
+          p.category || '',
+          p.collection_name || '',
+          p.short_description || '',
+          colorNames,
+        ]
+          .join(' ')
+          .toLowerCase();
+        return tokens.every((tok) => {
+          const synonyms = getExpandedTokens(tok);
+          return synonyms.some((syn) => {
+            if (syn.length <= 2) {
+              const escaped = syn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              return new RegExp(`\\b${escaped}`, 'i').test(haystack);
+            }
+            return haystack.includes(syn);
+          });
+        });
+      });
+    }
 
     // Cross-scoped pools so selecting Gender (e.g. Girls) narrows Categories/Styles/Ages/Colors strictly to Girls availability,
     // while keeping sibling Genders / Categories / Collections selectable cleanly
