@@ -233,26 +233,7 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
     <div className="sm:col-span-2 lg:col-span-3 rounded-2xl border border-[#FEB50D]/45 bg-[#FFF9EB]/90 p-3 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-bold text-[#09226C]">Quick Link Builder:</span>
-          <select
-            value=""
-            onChange={(e) => {
-              if (!e.target.value) return;
-              onUpdateBanner({ primary_btn_link: e.target.value, offer_product_ids: [] });
-            }}
-            className="rounded-xl border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white font-semibold"
-          >
-            <option value="">Link Banner to a Category...</option>
-            {categories.map((cat) => (
-              <option
-                key={cat.id}
-                value={cat.link_url && cat.link_url !== '/shop' ? cat.link_url : `/shop?category=${encodeURIComponent(cat.name)}`}
-              >
-                Category: {cat.name}
-              </option>
-            ))}
-          </select>
-
+          <span className="font-bold text-[#09226C]">Quick Offer Shortcuts:</span>
           <button
             type="button"
             onClick={() =>
@@ -261,7 +242,7 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
                 offer_product_ids: [],
               })
             }
-            className="px-2.5 py-1.5 rounded-xl bg-white border border-[#09226C]/20 text-xs font-bold text-[#09226C] hover:border-[#09226C]"
+            className="px-2.5 py-1.5 rounded-xl bg-white border border-[#09226C]/20 text-xs font-bold text-[#09226C] hover:border-[#09226C] cursor-pointer"
           >
             All % Discounted Products
           </button>
@@ -272,7 +253,7 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
           >
             <Tag className="w-3.5 h-3.5" />
-            {open ? 'Hide' : 'Pick'} Sale Offer Products ({selectedIds.length} selected)
+            {open ? 'Hide' : 'Pick'} Specific Offer Products ({selectedIds.length} selected)
           </button>
         </div>
 
@@ -1400,8 +1381,6 @@ export default function AdminPage() {
             primary_btn_link: sett?.hero_btn_link || '/new-arrivals',
             primary_btn_bg: sett?.hero_btn_bg || '#09226C',
             primary_btn_text_color: sett?.hero_btn_text_color || '#FFFFFF',
-            secondary_btn_text: sett?.hero_secondary_btn_text || '',
-            secondary_btn_link: sett?.hero_secondary_btn_link || '/collections',
           },
         ];
       }
@@ -1689,8 +1668,8 @@ export default function AdminPage() {
         hero_btn_link: first.primary_btn_link || '/new-arrivals',
         hero_btn_bg: first.primary_btn_bg || '#09226C',
         hero_btn_text_color: first.primary_btn_text_color || '#FFFFFF',
-        hero_secondary_btn_text: first.secondary_btn_text || '',
-        hero_secondary_btn_link: first.secondary_btn_link || '/collections',
+        hero_secondary_btn_text: '',
+        hero_secondary_btn_link: '',
       };
       await apiRequest('/admin/settings', {
         method: 'PUT',
@@ -1757,8 +1736,6 @@ export default function AdminPage() {
         primary_btn_link: '/shop',
         primary_btn_bg: '#09226C',
         primary_btn_text_color: '#FFFFFF',
-        secondary_btn_text: 'Explore Collections',
-        secondary_btn_link: '/collections',
       },
     ]);
   };
@@ -4994,66 +4971,18 @@ export default function AdminPage() {
                 onChange={(val) => setSettingsForm({ ...settingsForm, promo_banner_link: val })}
               />
 
-              <div>
-                <label className="block text-xs font-bold mb-1">
-                  Promo Card Photo{' '}
-                  <span className="font-normal text-[#09226C]/60">(Suggested: {SUGGESTED_MEDIA.PROMO_CARD})</span>
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    value={settingsForm.promo_banner_image || ''}
-                    onChange={(e) => setSettingsForm({ ...settingsForm, promo_banner_image: e.target.value })}
-                    className="flex-1 rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
-                  />
-                  <label className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#FFF4D6] text-xs font-bold cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) =>
-                        handleUploadImage(e.target.files?.[0], 'banners', (url) =>
-                          setSettingsForm((prev) => ({ ...prev, promo_banner_image: url }))
-                        )
-                      }
-                    />
-                  </label>
-                  <MediaPickButton
-                    onClick={() =>
-                      openMediaPicker(
-                        (url) => setSettingsForm((prev) => ({ ...prev, promo_banner_image: url })),
-                        'banners',
-                        'Promo Card Photo'
-                      )
-                    }
-                  />
-                  <FrameFitButton
-                    label="Fit"
-                    onClick={() =>
-                      setFrameFitter({
-                        src: settingsForm.promo_banner_image,
-                        targetWidth: 1000,
-                        targetHeight: 1250,
-                        label: 'Promo Card (Style. Comfort. Play.)',
-                        folder: 'banners',
-                        onApply: (url) => setSettingsForm((prev) => ({ ...prev, promo_banner_image: url })),
-                      })
-                    }
-                  />
-                </div>
-                <div className="mt-1">
-                  <ImageFitStatus src={settingsForm.promo_banner_image} targetWidth={1000} targetHeight={1250} />
-                </div>
-              </div>
-
               <div className="sm:col-span-2 lg:col-span-3">
                 <BannerCarouselEditor
                   label="MOWS Everyday Fit Card Carousel Slides (75% Frame)"
                   slidesJson={settingsForm.promo_banners_json}
                   fallbackSingle={settingsForm.promo_banner_image}
-                  onChange={(nextJson) => {
+                  onChange={(nextJson, firstUrl) => {
                     setSettingsDirty(true);
-                    setSettingsForm({ ...settingsForm, promo_banners_json: nextJson });
+                    setSettingsForm({
+                      ...settingsForm,
+                      promo_banners_json: nextJson,
+                      ...(firstUrl ? { promo_banner_image: firstUrl } : {}),
+                    });
                   }}
                   onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
                   onFrameFit={(opts) =>
@@ -5688,10 +5617,10 @@ export default function AdminPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="font-bold text-sm text-[#09226C]">
-                      Shop Page Scrolling Filters (Auto-Populated from Active Product Details)
+                      Shop Page Scrolling Filters — Step 1: Shop All Order &amp; Step 2: Category/Style Hierarchy
                     </h3>
                     <p className="text-[11px] text-[#09226C]/65">
-                      Choose which mid-scroll filter cards shoppers see inside the Shop grid and arrange their order. Options inside every filter (colours, ages, genders, categories, styles &amp; fits) come strictly from live in-stock product details — zero manual entry needed.
+                      Arrange &amp; toggle scrolling filter cards for <strong>Shop All (/shop)</strong> below, then fine-tune which subset stays active inside narrowed Category or Style pages. All chip options populate automatically from live product details.
                     </p>
                   </div>
                   <button
