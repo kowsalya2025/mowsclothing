@@ -268,6 +268,99 @@
   animation: mowsBrushSweep 5.2s ease-in-out infinite;
 }
 
+@keyframes mowsBotHop {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-2.5px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  75% {
+    transform: translateY(-2.5px) rotate(2deg);
+  }
+}
+
+@keyframes mowsBotWave {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(-22deg);
+  }
+  60% {
+    transform: rotate(8deg);
+  }
+}
+
+@keyframes mowsBotStepL {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.2px);
+  }
+}
+
+@keyframes mowsBotStepR {
+  0%, 100% {
+    transform: translateY(-2.2px);
+  }
+  50% {
+    transform: translateY(0px);
+  }
+}
+
+@keyframes mowsBotBlink {
+  0%, 44%, 50%, 100% {
+    transform: scaleY(1);
+  }
+  47% {
+    transform: scaleY(0.15);
+  }
+}
+
+@keyframes mowsBotShadow {
+  0%, 50%, 100% {
+    transform: scaleX(1);
+    opacity: 0.25;
+  }
+  25%, 75% {
+    transform: scaleX(0.76);
+    opacity: 0.14;
+  }
+}
+
+.animate-mows-bot-hop {
+  transform-origin: 24px 36px;
+  animation: mowsBotHop 1.7s ease-in-out infinite;
+}
+
+.animate-mows-bot-wave {
+  transform-origin: 36px 26px;
+  animation: mowsBotWave 2.1s ease-in-out infinite;
+}
+
+.animate-mows-bot-step-l {
+  animation: mowsBotStepL 0.85s ease-in-out infinite;
+}
+
+.animate-mows-bot-step-r {
+  animation: mowsBotStepR 0.85s ease-in-out infinite;
+}
+
+.animate-mows-bot-blink {
+  transform-origin: 24px 18px;
+  animation: mowsBotBlink 3.8s ease-in-out infinite;
+}
+
+.animate-mows-bot-shadow {
+  transform-origin: 24px 43px;
+  animation: mowsBotShadow 1.7s ease-in-out infinite;
+}
+
 .animate-mows-gold-glow {
   animation: mowsGoldGlow 3.6s ease-in-out infinite;
 }
@@ -328,7 +421,13 @@
   .animate-mows-spark-3,
   .animate-mows-brush-draw,
   .animate-mows-gold-glow,
-  .animate-mows-fade-up {
+  .animate-mows-fade-up,
+  .animate-mows-bot-hop,
+  .animate-mows-bot-wave,
+  .animate-mows-bot-step-l,
+  .animate-mows-bot-step-r,
+  .animate-mows-bot-blink,
+  .animate-mows-bot-shadow {
     animation: none !important;
   }
 }

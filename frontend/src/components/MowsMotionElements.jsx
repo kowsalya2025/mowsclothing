@@ -160,3 +160,83 @@ export function HeroMotionGraphics({ isFullBanner = false }) {
     </div>
   );
 }
+
+/**
+ * Stylish animated streetwear AI robot mascot for the MOWS AI Stylist launcher.
+ * Combines sleek robotic visor/antenna cues with MOWS navy, gold crown, and walking/hopping motion.
+ */
+export function MowsAiBotIcon({ className = 'w-8 h-8' }) {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      fill="none"
+      className={`${className} pointer-events-none select-none overflow-visible`}
+      aria-hidden="true"
+    >
+      {/* Ground shadow scaling subtly with hop */}
+      <ellipse cx="24" cy="43.5" rx="10" ry="2.2" fill="#09226C" className="animate-mows-bot-shadow" />
+
+      <g className="animate-mows-bot-hop">
+        {/* Crown-style AI Antenna Beacon */}
+        <path
+          d="M19 10 L17.5 5.2 L21.8 8 L24 4.2 L26.2 8 L30.5 5.2 L29 10"
+          stroke="#FEB50D"
+          strokeWidth="2.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="#FEB50D"
+          fillOpacity="0.22"
+        />
+        <circle cx="24" cy="3.6" r="1.6" fill="#FEB50D" />
+
+        {/* Ear Pods / Headphones */}
+        <rect x="10.2" y="14.5" width="3.2" height="7" rx="1.6" fill="#FEB50D" stroke="#09226C" strokeWidth="1.2" />
+        <rect x="34.6" y="14.5" width="3.2" height="7" rx="1.6" fill="#FEB50D" stroke="#09226C" strokeWidth="1.2" />
+
+        {/* Head / Visor Shell */}
+        <rect x="13" y="10.5" width="22" height="14.5" rx="5.5" fill="#09226C" stroke="#FFF9EB" strokeWidth="1.2" />
+        {/* Sleek Digital Visor */}
+        <rect x="15.6" y="13.5" width="16.8" height="8.5" rx="3.4" fill="#102F8C" stroke="#FEB50D" strokeOpacity="0.55" strokeWidth="0.9" />
+
+        {/* Blinking LED Eyes + Subtle Smile Arc */}
+        <g className="animate-mows-bot-blink">
+          <rect x="18.2" y="15.8" width="3.2" height="3.8" rx="1.5" fill="#FEB50D" />
+          <rect x="26.6" y="15.8" width="3.2" height="3.8" rx="1.5" fill="#FEB50D" />
+        </g>
+        <path d="M21.8 20.3 Q24 21.6 26.2 20.3" stroke="#FFF9EB" strokeWidth="1.3" strokeLinecap="round" />
+
+        {/* Left Steady Arm */}
+        <path d="M14.5 27.5 L10.8 32" stroke="#09226C" strokeWidth="3.1" strokeLinecap="round" />
+        <circle cx="10.5" cy="32.4" r="1.7" fill="#FEB50D" stroke="#09226C" strokeWidth="1.1" />
+
+        {/* Right Waving Arm */}
+        <g className="animate-mows-bot-wave">
+          <path d="M33.5 27.5 L38.2 23.2" stroke="#09226C" strokeWidth="3.1" strokeLinecap="round" />
+          <circle cx="38.5" cy="22.8" r="1.9" fill="#FEB50D" stroke="#09226C" strokeWidth="1.1" />
+        </g>
+
+        {/* Streetwear Bot Hoodie Torso */}
+        <rect x="15.8" y="25.5" width="16.4" height="10.5" rx="4.2" fill="#09226C" />
+        <path d="M19.8 25.6 Q24 28.4 28.2 25.6" stroke="#FEB50D" strokeWidth="1.4" strokeLinecap="round" />
+        {/* Stylized 'M' emblem on chest */}
+        <path
+          d="M21.2 32.8 V29.3 L24 31.6 L26.8 29.3 V32.8"
+          stroke="#FEB50D"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+
+        {/* Alternating Walking Sneaker Legs */}
+        <g className="animate-mows-bot-step-l">
+          <rect x="18.2" y="35.5" width="3.6" height="4.8" rx="1.6" fill="#09226C" />
+          <rect x="17.2" y="39.2" width="5.4" height="2.4" rx="1.2" fill="#FEB50D" stroke="#09226C" strokeWidth="0.9" />
+        </g>
+        <g className="animate-mows-bot-step-r">
+          <rect x="26.2" y="35.5" width="3.6" height="4.8" rx="1.6" fill="#09226C" />
+          <rect x="25.4" y="39.2" width="5.4" height="2.4" rx="1.2" fill="#FEB50D" stroke="#09226C" strokeWidth="0.9" />
+        </g>
+      </g>
+    </svg>
+  );
+}

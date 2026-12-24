@@ -15,7 +15,7 @@ import {
 import { useStore } from '../context/StoreContext';
 import { apiRequest, formatINR } from '../lib/api';
 import { buildWhatsAppUrl, WhatsAppIcon } from './WhatsAppIcon';
-import { MowsYellowCrown } from './MowsMotionElements';
+import { MowsAiBotIcon } from './MowsMotionElements';
 
 const STORAGE_MESSAGES_KEY = 'mows_chat_messages_v1';
 const STORAGE_CONTEXT_KEY = 'mows_chat_context_v1';
@@ -321,7 +321,7 @@ export default function ChatWidget() {
       {/* Floating Theme-Matched Icon Launchers (Customer Pages Only — reveal label pill on hover) */}
       {!open && (
         <div
-          className={`fixed right-3 z-40 flex flex-col items-end gap-2 ${
+          className={`fixed right-2.5 z-40 flex flex-col items-end gap-2 ${
             hasMobileShopBar ? 'bottom-[74px] lg:bottom-4' : 'bottom-4'
           }`}
         >
@@ -348,7 +348,7 @@ export default function ChatWidget() {
             onClick={() => setOpen(true)}
             aria-label="MOWS AI Stylist — Shop Help EN / தமிழ்"
             data-testid="mows-chat-launcher"
-            className="group/ai relative w-11 h-11 rounded-full bg-[#09226C] text-white border-2 border-[#FEB50D] shadow-xl hover:scale-105 transition-all duration-200 flex items-center justify-center cursor-pointer"
+            className="group/ai relative w-12 h-12 rounded-full bg-[#09226C] text-white border-2 border-[#FEB50D] shadow-xl hover:scale-105 transition-all duration-200 flex items-center justify-center cursor-pointer"
           >
             <span className="pointer-events-none opacity-0 translate-x-2 group-hover/ai:opacity-100 group-hover/ai:translate-x-0 transition-all duration-200 absolute right-full mr-2.5 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-2xl bg-[#09226C] text-white border border-[#FEB50D] px-3.5 py-1.5 shadow-xl text-left">
               <span className="block text-xs font-extrabold tracking-wide text-[#FEB50D]">
@@ -356,8 +356,8 @@ export default function ChatWidget() {
               </span>
               <span className="block text-[10px] text-white/85">Shop Help · EN / தமிழ்</span>
             </span>
-            <span className="relative flex items-center justify-center w-7 h-7 rounded-full bg-[#FFF9EB] border border-[#FEB50D]">
-              <MowsYellowCrown className="w-4.5 h-3.5" />
+            <span className="relative flex items-center justify-center w-9 h-9 rounded-full bg-[#FFF9EB] border border-[#FEB50D] overflow-hidden">
+              <MowsAiBotIcon className="w-8 h-8" />
             </span>
             <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#09226C]" />
           </button>
@@ -373,8 +373,8 @@ export default function ChatWidget() {
           {/* Header */}
           <div className="bg-[#09226C] text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-[#FFF9EB] border border-[#FEB50D] flex items-center justify-center shrink-0 shadow-xs">
-                <MowsYellowCrown className="w-6 h-5" />
+              <div className="w-9 h-9 rounded-full bg-[#FFF9EB] border border-[#FEB50D] flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
+                <MowsAiBotIcon className="w-8 h-8" />
               </div>
               <div className="min-w-0">
                 <h2 className="font-display text-lg leading-none text-white truncate">MOWS AI Stylist</h2>
