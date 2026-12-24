@@ -1228,36 +1228,99 @@ export default function ShopPage({ mode = 'all' }) {
         </div>
       </div>
 
-      {/* Sample-Style Bottom Category Callout Banner */}
-      {showcase && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-12">
+      {/* Bottom Category Callout Banner (Configurable image, link, & button vs whole-banner click in Admin) */}
+      {showcase && showcase.bottomBanner && (() => {
+        const hasExplicitBottomLink = showcase.bottomBtnLink !== undefined;
+        const resolvedBottomLink = hasExplicitBottomLink
+          ? resolveBannerDestinationLink(showcase.bottomBtnLink)
+          : '';
+        const showBtn = showcase.bottomShowBtn !== false && Boolean(showcase.bottomBtn);
+        const isFullArtwork = showcase.bottomBannerMode === 'full_banner';
+        const isButtonActive = showBtn && (!hasExplicitBottomLink || Boolean(resolvedBottomLink));
+        const isWholeBannerLink = !isButtonActive && Boolean(resolvedBottomLink);
+
+        const bannerContent = (
           <div className="relative rounded-3xl overflow-hidden border border-[#09226C]/12 bg-[#09226C] text-white shadow-sm">
             <img
               src={showcase.bottomBanner}
-              alt={showcase.bottomTitle}
-              className="w-full h-auto max-h-[260px] object-cover object-center opacity-35 sm:opacity-45"
+              alt={showcase.bottomTitle || pageTitle}
+              className={`w-full h-auto max-h-[300px] ${
+                isFullArtwork ? 'object-cover opacity-100' : 'object-cover object-center opacity-35 sm:opacity-45'
+              }`}
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#09226C] via-[#09226C]/85 to-transparent flex flex-col justify-center px-6 sm:px-12 py-6">
-              <div className="max-w-lg space-y-2.5">
-                <h2 className="font-display text-3xl sm:text-4xl text-[#FEB50D] leading-none">
-                  {showcase.bottomTitle}
-                </h2>
-                <p className="text-xs sm:text-sm text-white/90">{showcase.bottomSubtitle}</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearAttributeFilters();
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer mows-btn-bounce"
-                >
-                  {showcase.bottomBtn} →
-                </button>
+            {(!isFullArtwork || isButtonActive) && (
+              <div
+                className={`absolute inset-0 flex flex-col justify-center px-6 sm:px-12 py-6 ${
+                  isFullArtwork ? 'pointer-events-none justify-end items-start' : 'bg-gradient-to-r from-[#09226C] via-[#09226C]/85 to-transparent'
+                }`}
+              >
+                <div className="max-w-lg space-y-2.5">
+                  {!isFullArtwork && showcase.bottomTitle && (
+                    <h2 className="font-display text-3xl sm:text-4xl text-[#FEB50D] leading-none">
+                      {showcase.bottomTitle}
+                    </h2>
+                  )}
+                  {!isFullArtwork && showcase.bottomSubtitle && (
+                    <p className="text-xs sm:text-sm text-white/90">{showcase.bottomSubtitle}</p>
+                  )}
+                  {isButtonActive && (
+                    hasExplicitBottomLink ? (
+                      /^https?:\/\//i.test(resolvedBottomLink) ? (
+                        <a
+                          href={resolvedBottomLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="pointer-events-auto inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer mows-btn-bounce shadow-md"
+                        >
+                          {showcase.bottomBtn} →
+                        </a>
+                      ) : (
+                        <Link
+                          to={resolvedBottomLink}
+                          className="pointer-events-auto inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer mows-btn-bounce shadow-md"
+                        >
+                          {showcase.bottomBtn} →
+                        </Link>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearAttributeFilters();
+                          const el = document.getElementById('shop-products');
+                          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          else window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="pointer-events-auto inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#FEB50D] text-[#09226C] font-bold text-xs cursor-pointer mows-btn-bounce shadow-md"
+                      >
+                        {showcase.bottomBtn} →
+                      </button>
+                    )
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </div>
-        </section>
-      )}
+        );
+
+        return (
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-12">
+            {isWholeBannerLink ? (
+              /^https?:\/\//i.test(resolvedBottomLink) ? (
+                <a href={resolvedBottomLink} target="_blank" rel="noreferrer" className="block">
+                  {bannerContent}
+                </a>
+              ) : (
+                <Link to={resolvedBottomLink} className="block">
+                  {bannerContent}
+                </Link>
+              )
+            ) : (
+              bannerContent
+            )}
+          </section>
+        );
+      })()}
 
       {/* Floating Scroll-to-Top Button while exploring products */}
       {showScrollTop && (

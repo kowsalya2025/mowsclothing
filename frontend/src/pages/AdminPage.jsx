@@ -23,6 +23,7 @@ import { useStore } from '../context/StoreContext';
 import { apiRequest, formatINR } from '../lib/api';
 import ImageFrameFitterModal, { BackdropColorControl, FrameFitButton, ImageFitStatus } from '../components/ImageFrameFitterModal';
 import {
+  DEFAULT_ABOUT_VALUES,
   DEFAULT_AGE_CATEGORIES,
   DEFAULT_CUSTOMER_GALLERY,
   DEFAULT_GENDER_OPTIONS,
@@ -5826,11 +5827,15 @@ export default function AdminPage() {
                     return savedCards || serverCards || DEFAULT_SUBCATEGORY_SHOWCASE[catKey].subcategories;
                   };
 
-                  const commitParentCards = (catKey, nextList) => {
+                  const commitParentPatch = (catKey, patch) => {
                     setSettingsDirty(true);
                     const curCat = parsedOverrides[catKey] || {};
-                    const nextAll = { ...parsedOverrides, [catKey]: { ...curCat, subcategories: nextList } };
+                    const nextAll = { ...parsedOverrides, [catKey]: { ...curCat, ...patch } };
                     setSettingsForm({ ...settingsForm, subcategory_showcase_json: JSON.stringify(nextAll) });
+                  };
+
+                  const commitParentCards = (catKey, nextList) => {
+                    commitParentPatch(catKey, { subcategories: nextList });
                   };
 
                   const updateSubCard = (catKey, cardIdx, patch) => {
@@ -5992,9 +5997,381 @@ export default function AdminPage() {
                                 </div>
                               );
                             })}
+
+                            {/* Bottom Category Banner Editor (e.g. Little Explorers. Big Dreams. / Play More. Grow More.) */}
+                            {(() => {
+                              const curCat = parsedOverrides[catKey] || {};
+                              const bottomImg = curCat.bottomBanner || catCfg.bottomBanner || '';
+                              const bottomTitle = curCat.bottomTitle ?? catCfg.bottomTitle ?? '';
+                              const bottomSubtitle = curCat.bottomSubtitle ?? catCfg.bottomSubtitle ?? '';
+                              const bottomBtn = curCat.bottomBtn ?? catCfg.bottomBtn ?? 'Shop All';
+                              const bottomShowBtn = curCat.bottomShowBtn !== false;
+                              const bottomBannerMode = curCat.bottomBannerMode || 'split';
+                              const bottomBtnLink = curCat.bottomBtnLink;
+
+                              return (
+                                <div className="p-3 rounded-xl bg-[#FFF9EB]/70 border border-[#FEB50D]/45 text-[11px] space-y-2.5 mt-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                      <p className="font-bold text-xs text-[#09226C]">
+                                        Bottom Category Banner ({catCfg.bottomTitle})
+                                      </p>
+                                      <p className="text-[10px] text-[#09226C]/65">
+                                        Suggested size: <strong>1920 × 800 px (12:5 wide)</strong> · Current artwork stays as default until changed.
+                                      </p>
+                                    </div>
+                                    <select
+                                      value={bottomBannerMode}
+                                      onChange={(e) => commitParentPatch(catKey, { bottomBannerMode: e.target.value })}
+                                      className="rounded-lg border border-[#09226C]/20 px-2 py-1 text-[11px] font-semibold bg-white"
+                                    >
+                                      <option value="split">Text Overlay + Banner Artwork</option>
+                                      <option value="full_banner">Full Banner Image Only</option>
+                                    </select>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {bottomImg && (
+                                      <img
+                                        src={bottomImg}
+                                        alt={bottomTitle || catCfg.heading}
+                                        className="w-20 h-9 rounded-lg object-cover border border-[#09226C]/15 shrink-0 bg-white"
+                                      />
+                                    )}
+                                    <input
+                                      value={bottomImg}
+                                      placeholder="Banner URL (1920×800)"
+                                      onChange={(e) => commitParentPatch(catKey, { bottomBanner: e.target.value })}
+                                      className="flex-1 min-w-[140px] rounded-lg border border-[#09226C]/15 px-2.5 py-1.5 bg-white"
+                                    />
+                                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FFF4D6] border border-[#FEB50D] font-bold cursor-pointer shrink-0">
+                                      <Upload className="w-3 h-3" /> Upload
+                                      <input
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        onChange={(e) =>
+                                          handleUploadImage(e.target.files?.[0], 'banners', (url) =>
+                                            commitParentPatch(catKey, { bottomBanner: url })
+                                          )
+                                        }
+                                      />
+                                    </label>
+                                    <MediaPickButton
+                                      onClick={() =>
+                                        openMediaPicker(
+                                          (url) => commitParentPatch(catKey, { bottomBanner: url }),
+                                          'banners',
+                                          `${catCfg.heading} Bottom Banner`
+                                        )
+                                      }
+                                    />
+                                    <FrameFitButton
+                                      label="Fit"
+                                      onClick={() =>
+                                        setFrameFitter({
+                                          src: bottomImg,
+                                          targetWidth: 1920,
+                                          targetHeight: 800,
+                                          label: `${catCfg.heading} Bottom Banner`,
+                                          folder: 'banners',
+                                          defaultBg: '#09226C',
+                                          onApply: (url) => commitParentPatch(catKey, { bottomBanner: url }),
+                                        })
+                                      }
+                                    />
+                                  </div>
+                                  <ImageFitStatus src={bottomImg} targetWidth={1920} targetHeight={800} />
+
+                                  {bottomBannerMode !== 'full_banner' && (
+                                    <div className="grid sm:grid-cols-2 gap-2">
+                                      <input
+                                        value={bottomTitle}
+                                        placeholder="Banner Heading"
+                                        onChange={(e) => commitParentPatch(catKey, { bottomTitle: e.target.value })}
+                                        className="rounded-lg border border-[#09226C]/15 px-2.5 py-1.5 bg-white font-bold"
+                                      />
+                                      <input
+                                        value={bottomSubtitle}
+                                        placeholder="Banner Subtitle"
+                                        onChange={(e) => commitParentPatch(catKey, { bottomSubtitle: e.target.value })}
+                                        className="rounded-lg border border-[#09226C]/15 px-2.5 py-1.5 bg-white"
+                                      />
+                                    </div>
+                                  )}
+
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <label className="inline-flex items-center gap-1.5 font-bold text-[#09226C] cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={bottomShowBtn}
+                                        onChange={(e) => commitParentPatch(catKey, { bottomShowBtn: e.target.checked })}
+                                        className="accent-[#09226C]"
+                                      />
+                                      <span>{bottomShowBtn ? 'Show CTA Button on Banner' : 'No Button — Whole Banner Clickable'}</span>
+                                    </label>
+                                    {bottomShowBtn && (
+                                      <input
+                                        value={bottomBtn}
+                                        placeholder="Button Text"
+                                        onChange={(e) => commitParentPatch(catKey, { bottomBtn: e.target.value })}
+                                        className="w-44 rounded-lg border border-[#09226C]/15 px-2.5 py-1 bg-white font-bold"
+                                      />
+                                    )}
+                                  </div>
+
+                                  <BannerDestinationField
+                                    banner={{
+                                      title: bottomTitle || catCfg.heading,
+                                      image: bottomImg,
+                                      primary_btn_link: bottomBtnLink ?? '',
+                                      offer_product_ids: curCat.bottomOfferIds || [],
+                                      offer_title: curCat.bottomOfferTitle || bottomTitle || catCfg.heading,
+                                    }}
+                                    categories={categories}
+                                    collections={collections}
+                                    products={products}
+                                    onUpdateBanner={(patch) =>
+                                      commitParentPatch(catKey, {
+                                        ...(patch.primary_btn_link !== undefined ? { bottomBtnLink: patch.primary_btn_link } : {}),
+                                        ...(patch.offer_product_ids !== undefined ? { bottomOfferIds: patch.offer_product_ids } : {}),
+                                        ...(patch.offer_title !== undefined ? { bottomOfferTitle: patch.offer_title } : {}),
+                                      })
+                                    }
+                                  />
+                                </div>
+                              );
+                            })()}
                           </div>
                         );
                       })}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* About Us Page Images: "Welcome to the World of MOWS" & "What We Stand For" */}
+              <div className="rounded-2xl border border-[#09226C]/15 bg-white p-4 space-y-4">
+                <div>
+                  <h3 className="font-bold text-sm text-[#09226C]">
+                    About Us Page — &quot;Welcome to the World of MOWS&quot; &amp; &quot;What We Stand For&quot; Images
+                  </h3>
+                  <p className="text-[11px] text-[#09226C]/65">
+                    Existing photos stay active as default images. Upload custom photos or choose from Media Library anytime.
+                  </p>
+                </div>
+
+                {/* Story Portrait Image */}
+                <div className="rounded-2xl border border-[#09226C]/12 bg-[#FFFDF8] p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-xs text-[#09226C]">
+                        &quot;Welcome to the World of MOWS&quot; Story Photo
+                      </p>
+                      <p className="text-[10px] text-[#09226C]/65">
+                        Suggested size: <strong>1000 × 1250 px (4:5 portrait)</strong> · Leave blank to keep default photo.
+                      </p>
+                    </div>
+                    {settingsForm.about_story_image && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettingsDirty(true);
+                          setSettingsForm({ ...settingsForm, about_story_image: '' });
+                        }}
+                        className="px-2.5 py-1 rounded-full border border-[#09226C]/20 text-[10px] font-bold text-[#09226C] hover:bg-[#FFF4D6] cursor-pointer"
+                      >
+                        Reset to Default
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <img
+                      src={settingsForm.about_story_image || settingsForm.about_preview_image || '/assets/about-preview.jpg'}
+                      alt="Welcome to the World of MOWS Story"
+                      className="w-14 h-16 rounded-xl object-cover object-top border border-[#09226C]/15 shrink-0 bg-[#FFF9EB]"
+                    />
+                    <input
+                      value={settingsForm.about_story_image || ''}
+                      placeholder="Default (/assets/about-preview.jpg) — or paste / upload URL"
+                      onChange={(e) => {
+                        setSettingsDirty(true);
+                        setSettingsForm({ ...settingsForm, about_story_image: e.target.value });
+                      }}
+                      className="flex-1 min-w-[160px] rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+                    />
+                    <label className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" /> Upload
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleUploadImage(e.target.files?.[0], 'banners', (url) => {
+                            setSettingsDirty(true);
+                            setSettingsForm((prev) => ({ ...prev, about_story_image: url }));
+                          })
+                        }
+                      />
+                    </label>
+                    <MediaPickButton
+                      onClick={() =>
+                        openMediaPicker(
+                          (url) => {
+                            setSettingsDirty(true);
+                            setSettingsForm((prev) => ({ ...prev, about_story_image: url }));
+                          },
+                          'banners',
+                          'Welcome to the World of MOWS Story Photo'
+                        )
+                      }
+                    />
+                    <FrameFitButton
+                      label="Fit"
+                      onClick={() =>
+                        setFrameFitter({
+                          src: settingsForm.about_story_image || settingsForm.about_preview_image || '/assets/about-preview.jpg',
+                          targetWidth: 1000,
+                          targetHeight: 1250,
+                          label: 'Welcome to the World of MOWS Story Photo',
+                          folder: 'banners',
+                          defaultBg: '#FFF9EB',
+                          onApply: (url) => {
+                            setSettingsDirty(true);
+                            setSettingsForm((prev) => ({ ...prev, about_story_image: url }));
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <ImageFitStatus
+                    src={settingsForm.about_story_image || settingsForm.about_preview_image || '/assets/about-preview.jpg'}
+                    targetWidth={1000}
+                    targetHeight={1250}
+                  />
+                </div>
+
+                {/* What We Stand For — 5 Value Cards */}
+                {(() => {
+                  let savedVals = [];
+                  try {
+                    const parsed = JSON.parse(settingsForm.about_values_json || '[]');
+                    if (Array.isArray(parsed)) savedVals = parsed;
+                  } catch {}
+
+                  const mergedValues = DEFAULT_ABOUT_VALUES.map((def, idx) => {
+                    const found = savedVals.find((x) => x && (x.key === def.key || x.title === def.title)) || savedVals[idx];
+                    return found ? { ...def, ...found } : { ...def };
+                  });
+
+                  const commitValues = (nextVals) => {
+                    setSettingsDirty(true);
+                    setSettingsForm({
+                      ...settingsForm,
+                      about_values_json: JSON.stringify(nextVals),
+                    });
+                  };
+
+                  const updateValCard = (idx, patch) => {
+                    commitValues(mergedValues.map((item, i) => (i === idx ? { ...item, ...patch } : item)));
+                  };
+
+                  return (
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-xs text-[#09226C]">
+                            &quot;What We Stand For&quot; 5 Value Cards (Creativity · Comfort · Quality · Individuality · Confidence)
+                          </p>
+                          <p className="text-[10px] text-[#09226C]/65">
+                            Suggested image size: <strong>1000 × 1000 px (1:1 square · 1000 × 1250 px portrait also fits)</strong>
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => commitValues(DEFAULT_ABOUT_VALUES)}
+                          className="px-2.5 py-1 rounded-full border border-[#09226C]/20 text-[10px] font-bold text-[#09226C] hover:bg-[#FFF9EB] cursor-pointer"
+                        >
+                          Reset Default Value Cards
+                        </button>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {mergedValues.map((valItem, vIdx) => (
+                          <div key={valItem.key || vIdx} className="rounded-xl border border-[#09226C]/12 bg-[#FFFDF8] p-3 space-y-2 text-[11px]">
+                            <div className="flex items-center gap-2.5">
+                              <img
+                                src={valItem.img || DEFAULT_ABOUT_VALUES[vIdx]?.img}
+                                alt={valItem.title}
+                                className="w-12 h-12 rounded-xl object-cover object-top border border-[#09226C]/15 shrink-0"
+                              />
+                              <div className="flex-1 min-w-0 space-y-1">
+                                <input
+                                  value={valItem.title || ''}
+                                  onChange={(e) => updateValCard(vIdx, { title: e.target.value })}
+                                  placeholder="Value Title"
+                                  className="w-full rounded-lg border border-[#09226C]/15 px-2 py-1 font-bold bg-white"
+                                />
+                                <input
+                                  value={valItem.desc || ''}
+                                  onChange={(e) => updateValCard(vIdx, { desc: e.target.value })}
+                                  placeholder="Short Description"
+                                  className="w-full rounded-lg border border-[#09226C]/15 px-2 py-1 bg-white text-[10px]"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <input
+                                value={valItem.img || ''}
+                                onChange={(e) => updateValCard(vIdx, { img: e.target.value })}
+                                placeholder="Image URL"
+                                className="flex-1 min-w-[100px] rounded-lg border border-[#09226C]/15 px-2 py-1 bg-white"
+                              />
+                              <label className="px-2 py-1 rounded-lg bg-[#FFF4D6] border border-[#FEB50D] font-bold cursor-pointer shrink-0">
+                                Upload
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  onChange={(e) =>
+                                    handleUploadImage(e.target.files?.[0], 'banners', (url) =>
+                                      updateValCard(vIdx, { img: url })
+                                    )
+                                  }
+                                />
+                              </label>
+                              <MediaPickButton
+                                onClick={() =>
+                                  openMediaPicker(
+                                    (url) => updateValCard(vIdx, { img: url }),
+                                    'banners',
+                                    `About Value: ${valItem.title}`
+                                  )
+                                }
+                              />
+                              <FrameFitButton
+                                label="Fit"
+                                onClick={() =>
+                                  setFrameFitter({
+                                    src: valItem.img || DEFAULT_ABOUT_VALUES[vIdx]?.img,
+                                    targetWidth: 1000,
+                                    targetHeight: 1000,
+                                    label: `Value Card: ${valItem.title}`,
+                                    folder: 'banners',
+                                    defaultBg: valItem.bg || '#FFFDF8',
+                                    onApply: (url) => updateValCard(vIdx, { img: url }),
+                                  })
+                                }
+                              />
+                            </div>
+                            <ImageFitStatus
+                              src={valItem.img || DEFAULT_ABOUT_VALUES[vIdx]?.img}
+                              targetWidth={1000}
+                              targetHeight={1000}
+                            />
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   );
                 })()}

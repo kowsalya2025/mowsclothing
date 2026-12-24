@@ -489,3 +489,46 @@ export function resolveBannerDestinationLink(rawLink = '') {
   }
   return link;
 }
+
+export const DEFAULT_ABOUT_VALUES = [
+  {
+    key: 'creativity',
+    title: 'Creativity',
+    desc: 'Fresh silhouettes & playful details',
+    img: '/assets/values/creativity.jpg',
+    badge: '✦',
+    bg: '#FFF4D6',
+  },
+  {
+    key: 'comfort',
+    title: 'Comfort',
+    desc: 'Breathable fabrics made for play',
+    img: '/assets/values/comfort.jpg',
+    badge: '☼',
+    bg: '#EAF2FA',
+  },
+  {
+    key: 'quality',
+    title: 'Quality',
+    desc: 'Checked seams & durable prints',
+    img: '/assets/values/quality.jpg',
+    badge: '♛',
+    bg: '#FFF4D6',
+  },
+  {
+    key: 'individuality',
+    title: 'Individuality',
+    desc: 'Five distinct style vibes',
+    img: '/assets/values/individuality.jpg',
+    badge: '★',
+    bg: '#EAF2FA',
+  },
+  {
+    key: 'confidence',
+    title: 'Confidence',
+    desc: 'Outfits kids love to wear',
+    img: '/assets/values/confidence.jpg',
+    badge: '⚡',
+    bg: '#FFF4D6',
+  },
+];

@@ -1,51 +1,40 @@
 import { Link } from 'react-router-dom';
 import { useStore } from '../context/StoreContext';
+import { DEFAULT_ABOUT_VALUES } from '../lib/fallbackData';
 import {
   MowsBrushStroke,
   MowsThreeSparks,
   MowsYellowCrown,
 } from '../components/MowsMotionElements';
 
-const BRAND_VALUES = [
-  {
-    title: 'Creativity',
-    desc: 'Fresh silhouettes & playful details',
-    img: '/assets/values/creativity.jpg',
-    badge: '✦',
-    bg: '#FFF4D6',
-  },
-  {
-    title: 'Comfort',
-    desc: 'Breathable fabrics made for play',
-    img: '/assets/values/comfort.jpg',
-    badge: '☼',
-    bg: '#EAF2FA',
-  },
-  {
-    title: 'Quality',
-    desc: 'Checked seams & durable prints',
-    img: '/assets/values/quality.jpg',
-    badge: '♛',
-    bg: '#FFF4D6',
-  },
-  {
-    title: 'Individuality',
-    desc: 'Five distinct style vibes',
-    img: '/assets/values/individuality.jpg',
-    badge: '★',
-    bg: '#EAF2FA',
-  },
-  {
-    title: 'Confidence',
-    desc: 'Outfits kids love to wear',
-    img: '/assets/values/confidence.jpg',
-    badge: '⚡',
-    bg: '#FFF4D6',
-  },
-];
-
 export default function AboutPage() {
   const { settings } = useStore();
+
+  const storyImage =
+    settings.about_story_image || settings.about_preview_image || '/assets/about-preview.jpg';
+
+  let brandValues = DEFAULT_ABOUT_VALUES;
+  if (settings.about_values_json) {
+    try {
+      const parsed = JSON.parse(settings.about_values_json);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        brandValues = DEFAULT_ABOUT_VALUES.map((def, idx) => {
+          const custom =
+            parsed.find((x) => x && (x.key === def.key || x.title === def.title)) || parsed[idx];
+          if (!custom) return def;
+          return {
+            ...def,
+            ...custom,
+            title: custom.title || def.title,
+            desc: custom.desc || def.desc,
+            img: custom.img || def.img,
+            badge: custom.badge || def.badge,
+            bg: custom.bg || def.bg,
+          };
+        });
+      }
+    } catch {}
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-10">
@@ -72,7 +61,7 @@ export default function AboutPage() {
         <div className="lg:col-span-5 bg-[#FFF9EB] rounded-3xl p-4 sm:p-5 border border-[#09226C]/10 flex items-center justify-center relative overflow-hidden">
           <MowsYellowCrown className="w-9 h-8 absolute top-3 right-4 z-10" />
           <img
-            src={settings.about_preview_image || '/assets/about-preview.jpg'}
+            src={storyImage}
             alt="MOWS Kids Clothing Story"
             className="w-full max-w-xs aspect-[4/5] object-cover object-top rounded-2xl shadow-xs"
             onError={(e) => {
@@ -115,33 +104,41 @@ export default function AboutPage() {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          {BRAND_VALUES.map((item) => (
-            <div
-              key={item.title}
-              className="group bg-[#FFF9EB] rounded-3xl p-3 border border-[#09226C]/10 shadow-2xs mows-card-hover flex flex-col justify-between relative overflow-hidden"
-            >
-              <span className="absolute top-4 right-4 z-10 w-6 h-6 rounded-full bg-white/90 text-[#FEB50D] text-xs font-bold flex items-center justify-center shadow-2xs animate-mows-twinkle">
-                {item.badge}
-              </span>
-
+          {brandValues.map((item, idx) => {
+            const defaultFallbackImg = DEFAULT_ABOUT_VALUES[idx]?.img || '/assets/values/creativity.jpg';
+            return (
               <div
-                className="aspect-square rounded-2xl overflow-hidden border border-[#09226C]/10 mb-3"
-                style={{ backgroundColor: item.bg }}
+                key={item.key || item.title}
+                className="group bg-[#FFF9EB] rounded-3xl p-3 border border-[#09226C]/10 shadow-2xs mows-card-hover flex flex-col justify-between relative overflow-hidden"
               >
-                <img
-                  src={item.img}
-                  alt={item.title}
-                  loading="lazy"
-                  className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
-                />
-              </div>
+                <span className="absolute top-4 right-4 z-10 w-6 h-6 rounded-full bg-white/90 text-[#FEB50D] text-xs font-bold flex items-center justify-center shadow-2xs animate-mows-twinkle">
+                  {item.badge}
+                </span>
 
-              <div className="text-center px-1 pb-1 space-y-1">
-                <h3 className="font-display text-xl text-[#09226C] leading-none">{item.title}</h3>
-                <p className="text-xs text-[#09226C]/75 leading-snug">{item.desc}</p>
+                <div
+                  className="aspect-square rounded-2xl overflow-hidden border border-[#09226C]/10 mb-3"
+                  style={{ backgroundColor: item.bg }}
+                >
+                  <img
+                    src={item.img || defaultFallbackImg}
+                    alt={item.title}
+                    loading="lazy"
+                    className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
+                    onError={(e) => {
+                      if (e.currentTarget.src !== window.location.origin + defaultFallbackImg) {
+                        e.currentTarget.src = defaultFallbackImg;
+                      }
+                    }}
+                  />
+                </div>
+
+                <div className="text-center px-1 pb-1 space-y-1">
+                  <h3 className="font-display text-xl text-[#09226C] leading-none">{item.title}</h3>
+                  <p className="text-xs text-[#09226C]/75 leading-snug">{item.desc}</p>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
