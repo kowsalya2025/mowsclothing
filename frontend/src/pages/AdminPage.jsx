@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { apiRequest, formatINR } from '../lib/api';
-import ImageFrameFitterModal, { FrameFitButton, ImageFitStatus } from '../components/ImageFrameFitterModal';
+import ImageFrameFitterModal, { BackdropColorControl, FrameFitButton, ImageFitStatus } from '../components/ImageFrameFitterModal';
 import {
   DEFAULT_AGE_CATEGORIES,
   DEFAULT_CUSTOMER_GALLERY,
@@ -944,13 +944,12 @@ function OptionalShowcaseEditor({
                 </div>
 
                 {showBadgeField && (
-                  <div>
-                    <label className="block text-xs font-bold mb-1">Card BG Colour</label>
-                    <input
-                      type="color"
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <BackdropColorControl
+                      label="Card BG Colour"
                       value={item.bg_color || '#EAF2FA'}
-                      onChange={(e) => updateItem(idx, { bg_color: e.target.value })}
-                      className="h-9 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
+                      imageSrc={item.image_url}
+                      onChange={(hex) => updateItem(idx, { bg_color: hex })}
                     />
                   </div>
                 )}
@@ -3550,17 +3549,16 @@ export default function AdminPage() {
                   collections={collections}
                   onChange={(val) => setEditingCategory({ ...editingCategory, link_url: val })}
                 />
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold mb-1">Card BG Colour</label>
-                    <input
-                      type="color"
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                  <div className="sm:col-span-8">
+                    <BackdropColorControl
+                      label="Card BG Colour"
                       value={editingCategory.bg_color || '#EAF1FB'}
-                      onChange={(e) => setEditingCategory({ ...editingCategory, bg_color: e.target.value })}
-                      className="h-9 w-full rounded-lg border border-[#09226C]/20"
+                      imageSrc={editingCategory.image_url}
+                      onChange={(hex) => setEditingCategory({ ...editingCategory, bg_color: hex })}
                     />
                   </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className="block text-xs font-bold mb-1">Sort Order</label>
                     <input
                       type="number"
@@ -3569,7 +3567,7 @@ export default function AdminPage() {
                       className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-sm"
                     />
                   </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className="block text-xs font-bold mb-1">Status</label>
                     <select
                       value={editingCategory.is_active ? '1' : '0'}
@@ -3785,26 +3783,25 @@ export default function AdminPage() {
                   onFrameFit={(opts) => setFrameFitter(opts)}
                   onPickMedia={openMediaPicker}
                 />
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold mb-1">Card BG</label>
-                    <input
-                      type="color"
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                  <div className="sm:col-span-7">
+                    <BackdropColorControl
+                      label="Card BG Colour"
                       value={editingCollection.bg_color || '#FFF4D6'}
-                      onChange={(e) => setEditingCollection({ ...editingCollection, bg_color: e.target.value })}
-                      className="h-9 w-full rounded-lg border border-[#09226C]/20"
+                      imageSrc={editingCollection.image_url}
+                      onChange={(hex) => setEditingCollection({ ...editingCollection, bg_color: hex })}
                     />
                   </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className="block text-xs font-bold mb-1">Accent</label>
                     <input
                       type="color"
                       value={editingCollection.accent_color || '#09226C'}
                       onChange={(e) => setEditingCollection({ ...editingCollection, accent_color: e.target.value })}
-                      className="h-9 w-full rounded-lg border border-[#09226C]/20"
+                      className="h-9 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
                     />
                   </div>
-                  <div>
+                  <div className="sm:col-span-1">
                     <label className="block text-xs font-bold mb-1">Order</label>
                     <input
                       type="number"
@@ -3813,7 +3810,7 @@ export default function AdminPage() {
                       className="w-full rounded-xl border border-[#09226C]/20 px-2 py-2 text-sm"
                     />
                   </div>
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className="block text-xs font-bold mb-1">Status</label>
                     <select
                       value={editingCollection.is_active ? '1' : '0'}
@@ -4233,21 +4230,13 @@ export default function AdminPage() {
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-bold mb-1">Background Colour</label>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="color"
-                          value={banner.bg_color || '#FDF7EB'}
-                          onChange={(e) => updateBanner(idx, { bg_color: e.target.value })}
-                          className="h-9 w-11 rounded-lg border border-[#09226C]/20 cursor-pointer"
-                        />
-                        <input
-                          value={banner.bg_color || '#FDF7EB'}
-                          onChange={(e) => updateBanner(idx, { bg_color: e.target.value })}
-                          className="flex-1 rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs font-mono"
-                        />
-                      </div>
+                    <div className="sm:col-span-2 lg:col-span-3">
+                      <BackdropColorControl
+                        label="Banner Background Colour"
+                        value={banner.bg_color || '#FDF7EB'}
+                        imageSrc={banner.desktop_image || banner.image}
+                        onChange={(hex) => updateBanner(idx, { bg_color: hex })}
+                      />
                     </div>
 
                     <DynamicLinkField
@@ -5393,21 +5382,9 @@ export default function AdminPage() {
                 <p className="text-[11px] text-[#09226C]/70 leading-snug">
                   Shows recently bought items from MOWS orders (or top popular picks until orders arrive).
                 </p>
-                <label className="flex items-center justify-between gap-2 cursor-pointer pt-1">
-                  <span className="font-bold text-[11px] text-[#09226C]">Exclude Just Landed Duplicates</span>
-                  <input
-                    type="checkbox"
-                    checked={settingsForm.dedupe_homepage_products !== '0'}
-                    onChange={(e) => {
-                      setSettingsDirty(true);
-                      setSettingsForm({
-                        ...settingsForm,
-                        dedupe_homepage_products: e.target.checked ? '1' : '0',
-                      });
-                    }}
-                    className="accent-[#09226C]"
-                  />
-                </label>
+                <p className="text-[11px] font-semibold text-emerald-700 pt-1">
+                  ✓ Duplicates with Just Landed are removed automatically on the storefront by default.
+                </p>
                 <div>
                   <label className="block text-[11px] font-bold text-[#09226C] mb-1">
                     Custom Recently Purchased Products (Optional, pick up to 5)

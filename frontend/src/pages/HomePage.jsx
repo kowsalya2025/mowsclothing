@@ -86,6 +86,9 @@ export default function HomePage() {
   }, [recentSearches]);
 
   const personalRecommendations = useMemo(() => {
+    const justLandedIds = new Set(
+      (newArrivals?.length ? newArrivals : featuredStyles || []).slice(0, 4).map((p) => Number(p.id))
+    );
     const seen = new Set();
     const out = [];
     for (const p of recentlyViewed || []) {
@@ -95,13 +98,13 @@ export default function HomePage() {
       }
     }
     for (const p of searchSuggestions || []) {
-      if (p?.id && !seen.has(Number(p.id))) {
+      if (p?.id && !seen.has(Number(p.id)) && !justLandedIds.has(Number(p.id))) {
         seen.add(Number(p.id));
         out.push(p);
       }
     }
     return out.slice(0, 5);
-  }, [recentlyViewed, searchSuggestions]);
+  }, [recentlyViewed, searchSuggestions, newArrivals, featuredStyles]);
   const displayArrivals = useMemo(() => {
     const allPool = newArrivals?.length ? newArrivals : featuredStyles || [];
     if (settings.just_landed_ids_json) {
@@ -127,14 +130,13 @@ export default function HomePage() {
           const pickedSet = picked.map(Number);
           const poolAll = [...(recentlyPurchased || []), ...(featuredStyles || []), ...(newArrivals || [])];
           const custom = pickedSet.map((id) => poolAll.find((p) => Number(p.id) === id)).filter(Boolean);
-          if (custom.length > 0) return custom.slice(0, 5);
+          if (custom.length > 0) return custom.filter((p) => !justLandedIds.has(Number(p.id))).slice(0, 5);
         }
       } catch {}
     }
-    const dedupe = settings.dedupe_homepage_products !== '0';
-    const filtered = dedupe ? allPool.filter((p) => !justLandedIds.has(Number(p.id))) : allPool;
+    const filtered = allPool.filter((p) => !justLandedIds.has(Number(p.id)));
     return (filtered.length >= 4 ? filtered : allPool).slice(0, 5);
-  }, [displayArrivals, recentlyPurchased, featuredStyles, newArrivals, settings.recent_product_ids_json, settings.dedupe_homepage_products]);
+  }, [displayArrivals, recentlyPurchased, featuredStyles, newArrivals, settings.recent_product_ids_json]);
   const shopTheLookItems = parseJsonList(settings.shop_the_look_json, DEFAULT_SHOP_THE_LOOK);
   const galleryItems = parseJsonList(settings.customer_gallery_json, DEFAULT_CUSTOMER_GALLERY);
 

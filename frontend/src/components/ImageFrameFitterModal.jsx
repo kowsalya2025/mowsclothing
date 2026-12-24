@@ -1,6 +1,141 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Crop, Maximize2, Minimize2, Move, RotateCcw, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Check, Crop, Maximize2, Minimize2, Move, Palette, Pipette, RotateCcw, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
+
+function rgbToHex(r, g, b) {
+  return (
+    '#' +
+    [r, g, b]
+      .map((n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0'))
+      .join('')
+  ).toUpperCase();
+}
+
+export function sampleImagePixelHex(imgEl, normX = 0.03, normY = 0.03) {
+  if (!imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = imgEl.naturalWidth;
+    c.height = imgEl.naturalHeight;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(imgEl, 0, 0);
+    const px = Math.max(0, Math.min(c.width - 1, Math.floor(normX * c.width)));
+    const py = Math.max(0, Math.min(c.height - 1, Math.floor(normY * c.height)));
+    const d = ctx.getImageData(px, py, 1, 1).data;
+    if (d[3] < 20) return null;
+    return rgbToHex(d[0], d[1], d[2]);
+  } catch {
+    return null;
+  }
+}
+
+export const FILLER_BG_SWATCHES = [
+  { hex: '#FFFDF8', name: 'Soft Cream' },
+  { hex: '#FDF7EB', name: 'Warm Sand' },
+  { hex: '#FFF4D6', name: 'Butter Cream' },
+  { hex: '#EAF2FA', name: 'Sky Blue' },
+  { hex: '#F3F6EC', name: 'Sage Mist' },
+  { hex: '#FFFFFF', name: 'Pure White' },
+  { hex: '#09226C', name: 'MOWS Navy' },
+  { hex: '#FEB50D', name: 'MOWS Gold' },
+];
+
+/**
+ * Reusable Background Filler & Color Palette Picker:
+ * - Multi-swatch filler presets
+ * - Optional one-click sample from the section's image background
+ * - Full OS Color Palette selector at the end
+ */
+export function BackdropColorControl({
+  value = '#FDF7EB',
+  onChange,
+  imageSrc = '',
+  label = 'Background Colour',
+  extraButtons = null,
+}) {
+  const [sampling, setSampling] = useState(false);
+  const [sampleHint, setSampleHint] = useState('');
+  const cleanHex = /^#[0-9a-f]{6}$/i.test(String(value || '').trim()) ? String(value).trim().toUpperCase() : '#FDF7EB';
+
+  const handleSampleEdge = () => {
+    if (!imageSrc) return;
+    setSampling(true);
+    setSampleHint('');
+    const probe = new window.Image();
+    probe.crossOrigin = 'anonymous';
+    probe.onload = () => {
+      const hex = sampleImagePixelHex(probe, 0.03, 0.03) || sampleImagePixelHex(probe, 0.97, 0.03);
+      setSampling(false);
+      if (hex) {
+        onChange(hex);
+        setSampleHint(`Matched ${hex}`);
+      } else {
+        setSampleHint('Unable to read pixels from external URL — use Palette');
+      }
+    };
+    probe.onerror = () => {
+      setSampling(false);
+      setSampleHint('Could not sample URL');
+    };
+    probe.src = imageSrc;
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="block text-xs font-bold text-[#09226C]">{label}</label>
+        {sampleHint && <span className="text-[10px] font-semibold text-emerald-700">{sampleHint}</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {extraButtons}
+        {imageSrc && (
+          <button
+            type="button"
+            disabled={sampling}
+            onClick={handleSampleEdge}
+            title="Auto-sample corner background color from image"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#EAF2FA] hover:bg-[#FEB50D] text-[#09226C] border border-[#09226C]/20 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+          >
+            <Pipette className="w-3 h-3" />
+            <span>{sampling ? 'Reading...' : 'Match Image'}</span>
+          </button>
+        )}
+        {FILLER_BG_SWATCHES.map((sw) => (
+          <button
+            key={sw.hex}
+            type="button"
+            title={`${sw.name} (${sw.hex})`}
+            onClick={() => onChange(sw.hex)}
+            className={`w-6 h-6 rounded-full border cursor-pointer shrink-0 transition-transform hover:scale-110 ${
+              cleanHex === sw.hex ? 'ring-2 ring-[#09226C] scale-105' : 'border-[#09226C]/25'
+            }`}
+            style={{ backgroundColor: sw.hex }}
+          />
+        ))}
+        <input
+          value={value || ''}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="#FDF7EB"
+          className="w-24 rounded-lg border border-[#09226C]/20 px-2 py-1 text-[11px] font-mono bg-white"
+        />
+        <label
+          title="Open Full Color Palette"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[#09226C]/25 hover:border-[#09226C] text-[11px] font-bold text-[#09226C] cursor-pointer shrink-0"
+        >
+          <Palette className="w-3.5 h-3.5 text-[#FEB50D]" />
+          <span>Palette</span>
+          <input
+            type="color"
+            value={cleanHex}
+            onChange={(e) => onChange(e.target.value.toUpperCase())}
+            className="w-5 h-5 rounded border-0 p-0 bg-transparent cursor-pointer"
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Displays a compact live badge comparing the image's natural dimensions/aspect
@@ -96,6 +231,8 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
   const [panX, setPanX] = useState(0); // normalized (-limitX..limitX of frame)
   const [panY, setPanY] = useState(0);
   const [bgColor, setBgColor] = useState(defaultBg || '#FFFDF8');
+  const [eyedropperActive, setEyedropperActive] = useState(false);
+  const [sampledNotice, setSampledNotice] = useState('');
   const [blurSideFill, setBlurSideFill] = useState(false);
   const [losslessPng, setLosslessPng] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -107,6 +244,8 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
     setScale(1);
     setMode('cover');
     setBlurSideFill(false);
+    setEyedropperActive(false);
+    setSampledNotice('');
     setLoadError('');
   }, [src]);
 
@@ -180,8 +319,30 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
 
   const handlePointerDown = (e) => {
     if (!dims || !stageRef.current) return;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
     const rect = stageRef.current.getBoundingClientRect();
+
+    if (eyedropperActive) {
+      const clickX = (e.clientX - rect.left) / (rect.width || 1);
+      const clickY = (e.clientY - rect.top) / (rect.height || 1);
+      const imgLeft = 0.5 - normW / 2 + panX;
+      const imgTop = 0.5 - normH / 2 + panY;
+      const relImgX = (clickX - imgLeft) / (normW || 1);
+      const relImgY = (clickY - imgTop) / (normH || 1);
+
+      if (relImgX >= 0 && relImgX <= 1 && relImgY >= 0 && relImgY <= 1) {
+        const pickedHex = sampleImagePixelHex(dims.el, relImgX, relImgY);
+        if (pickedHex) {
+          setBgColor(pickedHex);
+          setSampledNotice(`Sampled ${pickedHex}`);
+        } else {
+          setSampledNotice('Transparent or cross-origin pixel — pick from swatches/palette');
+        }
+      }
+      setEyedropperActive(false);
+      return;
+    }
+
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     dragRef.current = {
       startX: e.clientX,
       startY: e.clientY,
@@ -298,7 +459,9 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
                 aspectRatio: `${targetWidth} / ${targetHeight}`,
                 backgroundColor: bgColor,
               }}
-              className="relative rounded-xl overflow-hidden border-2 border-[#09226C] shadow-md select-none touch-none cursor-grab active:cursor-grabbing"
+              className={`relative rounded-xl overflow-hidden border-2 border-[#09226C] shadow-md select-none touch-none ${
+                eyedropperActive ? 'cursor-crosshair ring-4 ring-[#FEB50D]' : 'cursor-grab active:cursor-grabbing'
+              }`}
             >
               {dims && blurSideFill && (
                 <img
@@ -342,7 +505,9 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
               </div>
 
               <span className="absolute bottom-2 left-2 z-10 px-2.5 py-0.5 rounded-full bg-black/65 text-white text-[10px] font-bold pointer-events-none">
-                Drag photo to move · Frame {targetWidth}×{targetHeight}
+                {eyedropperActive
+                  ? 'Eyedropper Active: Click anywhere on image background to pick color'
+                  : `Drag photo to move · Frame ${targetWidth}×${targetHeight}`}
               </span>
             </div>
 
@@ -443,28 +608,31 @@ export default function ImageFrameFitterModal({ config, onClose, onSaveFile }) {
             </div>
 
             <div className="space-y-2.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <label className="font-bold text-[#09226C]">Frame Backdrop Colour:</label>
-                <div className="flex items-center gap-1.5">
-                  {['#FFFDF8', '#FFFFFF', '#FFF4D6', '#EAF2FA'].map((clr) => (
-                    <button
-                      key={clr}
-                      type="button"
-                      onClick={() => setBgColor(clr)}
-                      className={`w-6 h-6 rounded-full border cursor-pointer ${
-                        bgColor === clr ? 'ring-2 ring-[#09226C]' : 'border-[#09226C]/25'
-                      }`}
-                      style={{ backgroundColor: clr }}
-                    />
-                  ))}
-                  <input
-                    type="color"
-                    value={bgColor}
-                    onChange={(e) => setBgColor(e.target.value)}
-                    className="w-7 h-7 rounded-lg border border-[#09226C]/20 cursor-pointer"
-                  />
-                </div>
-              </div>
+              <BackdropColorControl
+                value={bgColor}
+                onChange={(hex) => {
+                  setBgColor(hex);
+                  setSampledNotice('');
+                }}
+                imageSrc={imgSrc}
+                label={`Frame Backdrop Colour${sampledNotice ? ` · ${sampledNotice}` : ''}`}
+                extraButtons={
+                  <button
+                    type="button"
+                    disabled={!dims}
+                    onClick={() => setEyedropperActive((v) => !v)}
+                    title="Click directly on any plain background area in the preview image above to match its exact color"
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer disabled:opacity-45 ${
+                      eyedropperActive
+                        ? 'bg-[#09226C] text-white border-[#09226C] ring-2 ring-[#FEB50D]'
+                        : 'bg-[#FFF4D6] text-[#09226C] border-[#FEB50D] hover:brightness-95'
+                    }`}
+                  >
+                    <Pipette className="w-3 h-3" />
+                    <span>{eyedropperActive ? 'Click Image Now...' : 'Pick Color from Image'}</span>
+                  </button>
+                }
+              />
 
               <label className="inline-flex items-center gap-2 font-semibold text-[#09226C] cursor-pointer">
                 <input
