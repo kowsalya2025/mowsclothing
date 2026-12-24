@@ -1210,7 +1210,8 @@ export default function AdminPage() {
 
   const showToast = (msg) => {
     setNotice(msg);
-    setTimeout(() => setNotice(''), 3500);
+    clearTimeout(window.__mowsAdminToastTimer);
+    window.__mowsAdminToastTimer = setTimeout(() => setNotice(''), 5000);
   };
 
   const optimizeImageBeforeUpload = (file, folder) =>
@@ -1884,20 +1885,22 @@ export default function AdminPage() {
         <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>
       )}
 
-      {(notice || error) && (
-        <div className="fixed top-24 right-4 z-[1050] max-w-sm">
-          {notice && (
-            <div className="px-4 py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-bold shadow-xl border border-white/25">
-              ✓ {notice}
-            </div>
-          )}
-          {error && (
-            <div className="mt-1 px-4 py-2.5 rounded-2xl bg-red-600 text-white text-xs font-bold shadow-xl border border-white/25">
-              ⚠ {error}
-            </div>
-          )}
-        </div>
-      )}
+      {(notice || error) &&
+        createPortal(
+          <div className="fixed bottom-20 right-4 z-[1060] max-w-sm pointer-events-auto">
+            {notice && (
+              <div className="px-4 py-3 rounded-2xl bg-emerald-600 text-white text-xs sm:text-sm font-extrabold shadow-2xl border-2 border-white flex items-center gap-2">
+                <span>✓ {notice}</span>
+              </div>
+            )}
+            {error && (
+              <div className="mt-1.5 px-4 py-3 rounded-2xl bg-red-600 text-white text-xs sm:text-sm font-extrabold shadow-2xl border-2 border-white flex items-center gap-2">
+                <span>⚠ {error}</span>
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
 
       {/* Admin Tabs (Role-Gated: Owner sees all; Staff sees catalog/orders/collections only) */}
       <div className="flex flex-wrap gap-2">
