@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowUpDown, Check, ChevronLeft, ChevronRight, ChevronUp, Feather, Filter, Gem, Search, ShieldCheck, SlidersHorizontal, Smile, X } from 'lucide-react';
 import { apiRequest, formatINR } from '../lib/api';
 import {
@@ -15,6 +15,7 @@ import {
   FALLBACK_PRODUCTS,
   normalizeCategorySlug,
   parseJsonList,
+  resolveBannerDestinationLink,
   resolveShopFilterHierarchy,
   resolveShopInlineFilters,
 } from '../lib/fallbackData';
@@ -42,6 +43,7 @@ function getCategoryShowcaseKey(category = '') {
 
 export default function ShopPage({ mode = 'all' }) {
   const { slug: collectionParam } = useParams();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { collections, categories, subcategoryShowcase, settings, sectionPreviews, catalogRules, recentlyPurchased, featuredStyles, cartCount, cartSavings, setCartOpen, loading: storeLoading, recordSearchQuery } = useStore();
 
@@ -75,6 +77,8 @@ export default function ShopPage({ mode = 'all' }) {
   const selectedSub = searchParams.get('sub') || '';
   const selectedOfferIds = searchParams.get('offer_ids') || '';
   const isOnSaleOnly = searchParams.get('on_sale') === '1';
+  const minDiscount = searchParams.get('min_discount') || '';
+  const maxDiscount = searchParams.get('max_discount') || '';
   const offerTitle = searchParams.get('offer_title') || '';
   const offerBannerImg = searchParams.get('offer_banner') || '';
   const showcaseKeyParam = searchParams.get('showcase') || '';
@@ -93,7 +97,7 @@ export default function ShopPage({ mode = 'all' }) {
   const search = searchParams.get('search') || '';
   const page = Number(searchParams.get('page') || 1);
 
-  const isOfferLanding = Boolean(selectedOfferIds || isOnSaleOnly);
+  const isOfferLanding = Boolean(selectedOfferIds || isOnSaleOnly || minDiscount || maxDiscount);
   const isScopedCategoryOrStyle = Boolean(selectedCategory || selectedCollection || isOfferLanding || mode !== 'all');
   const showcaseKey = getCategoryShowcaseKey(selectedCategory);
   const showcaseOverrides = useMemo(() => {
@@ -133,6 +137,8 @@ export default function ShopPage({ mode = 'all' }) {
     if (selectedSub) qs.set('sub', selectedSub);
     if (selectedOfferIds) qs.set('offer_ids', selectedOfferIds);
     if (isOnSaleOnly) qs.set('on_sale', '1');
+    if (minDiscount) qs.set('min_discount', minDiscount);
+    if (maxDiscount) qs.set('max_discount', maxDiscount);
     if (selectedSize) qs.set('size', selectedSize);
     if (selectedAgeGroup) qs.set('age_group', selectedAgeGroup);
     if (selectedGender) qs.set('gender', selectedGender);
@@ -218,6 +224,8 @@ export default function ShopPage({ mode = 'all' }) {
     selectedSub,
     selectedOfferIds,
     isOnSaleOnly,
+    minDiscount,
+    maxDiscount,
     selectedSize,
     selectedAgeGroup,
     selectedGender,
@@ -262,6 +270,8 @@ export default function ShopPage({ mode = 'all' }) {
     if (selectedCollection && !collectionParam) next.set('collection', selectedCollection);
     if (selectedOfferIds) next.set('offer_ids', selectedOfferIds);
     if (isOnSaleOnly) next.set('on_sale', '1');
+    if (minDiscount) next.set('min_discount', minDiscount);
+    if (maxDiscount) next.set('max_discount', maxDiscount);
     if (offerTitle) next.set('offer_title', offerTitle);
     if (offerBannerImg) next.set('offer_banner', offerBannerImg);
     if (showcaseKeyParam) next.set('showcase', showcaseKeyParam);
@@ -391,9 +401,27 @@ export default function ShopPage({ mode = 'all' }) {
   const activeBannerSlide = bannerSlides[bannerIdx] || bannerSlides[0];
   const bannerImage = activeBannerSlide?.desktop_image || activeBannerSlide?.url || '';
   const bannerMobileImage = activeBannerSlide?.mobile_image || bannerImage;
+  const topBannerLink = resolveBannerDestinationLink(activeBannerSlide?.link_url || activeBannerSlide?.primary_btn_link || '');
+
+  useEffect(() => {
+    if (loading || location.hash !== '#shop-products') return undefined;
+    const t = setTimeout(() => {
+      const el = document.getElementById('shop-products');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => clearTimeout(t);
+  }, [loading, location.hash, searchParams]);
+
+  const discountHeadingLabel = (() => {
+    if (minDiscount && maxDiscount && minDiscount === maxDiscount) return `FLAT ${minDiscount}% OFF`;
+    if (minDiscount && !maxDiscount) return `${minDiscount}%+ OFF DEALS`;
+    if (maxDiscount && !minDiscount) return `UP TO ${maxDiscount}% OFF`;
+    if (isOnSaleOnly) return 'SPECIAL DISCOUNT OFFERS';
+    return 'SALE OFFER PICKS';
+  })();
 
   const pageTitle = isOfferLanding
-    ? offerTitle || (isOnSaleOnly ? 'SPECIAL DISCOUNT OFFERS' : 'SALE OFFER PICKS')
+    ? offerTitle || discountHeadingLabel
     : activeCollectionObj
     ? activeCollectionObj.name
     : activeCategoryObj
@@ -963,30 +991,49 @@ export default function ShopPage({ mode = 'all' }) {
       >
         <div className="max-w-[1320px] mx-auto sm:px-6 lg:px-8">
           <div className="relative overflow-hidden sm:rounded-2xl sm:border sm:border-[#09226C]/10 bg-[#FFF9EB] flex items-center justify-center">
-            <img
-              src={bannerImage}
-              alt={activeBannerSlide?.alt_text || pageTitle}
-              style={{ objectPosition: activeBannerSlide?.focal_point || 'center' }}
-              className={`hidden sm:block relative z-10 w-full h-auto sm:max-h-[500px] object-contain mx-auto transition-transform duration-700 ease-out ${
-                bannerHovered ? 'scale-[1.02]' : 'scale-100'
-              }`}
-              onError={(e) => {
-                e.currentTarget.src = '/assets/theme/brush-frame-doodles.png';
-              }}
-            />
-            <img
-              src={bannerMobileImage}
-              alt={activeBannerSlide?.alt_text || pageTitle}
-              style={{ objectPosition: activeBannerSlide?.focal_point || 'center' }}
-              className={`sm:hidden relative z-10 w-full ${
-                activeBannerSlide?.mobile_image && activeBannerSlide.mobile_image !== bannerImage
-                  ? 'aspect-[4/5] object-cover'
-                  : 'h-auto object-contain'
-              } mx-auto block`}
-              onError={(e) => {
-                e.currentTarget.src = '/assets/theme/brush-frame-doodles.png';
-              }}
-            />
+            {(() => {
+              const imgNodes = (
+                <>
+                  <img
+                    src={bannerImage}
+                    alt={activeBannerSlide?.alt_text || pageTitle}
+                    style={{ objectPosition: activeBannerSlide?.focal_point || 'center' }}
+                    className={`hidden sm:block relative z-10 w-full h-auto sm:max-h-[500px] object-contain mx-auto transition-transform duration-700 ease-out ${
+                      bannerHovered ? 'scale-[1.02]' : 'scale-100'
+                    }`}
+                    onError={(e) => {
+                      e.currentTarget.src = '/assets/theme/brush-frame-doodles.png';
+                    }}
+                  />
+                  <img
+                    src={bannerMobileImage}
+                    alt={activeBannerSlide?.alt_text || pageTitle}
+                    style={{ objectPosition: activeBannerSlide?.focal_point || 'center' }}
+                    className={`sm:hidden relative z-10 w-full ${
+                      activeBannerSlide?.mobile_image && activeBannerSlide.mobile_image !== bannerImage
+                        ? 'aspect-[4/5] object-cover'
+                        : 'h-auto object-contain'
+                    } mx-auto block`}
+                    onError={(e) => {
+                      e.currentTarget.src = '/assets/theme/brush-frame-doodles.png';
+                    }}
+                  />
+                </>
+              );
+              if (!topBannerLink) return imgNodes;
+              if (/^https?:\/\//i.test(topBannerLink)) {
+                return (
+                  <a href={topBannerLink} target="_blank" rel="noreferrer" className="block w-full relative z-10">
+                    {imgNodes}
+                  </a>
+                );
+              }
+              return (
+                <Link to={topBannerLink} className="block w-full relative z-10">
+                  {imgNodes}
+                </Link>
+              );
+            })()}
 
             {bannerSlides.length > 1 && (
               <>

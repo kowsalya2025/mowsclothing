@@ -189,10 +189,27 @@ function buildOfferLink(ids, offerTitle, bannerImg) {
   return `/shop?${qs.toString()}`;
 }
 
-function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
+function calcProductDiscountPct(p = {}) {
+  const cap = Number(p.compare_at_price || 0);
+  const price = Number(p.price || 0);
+  if (!cap || cap <= price) return 0;
+  return Math.round(((cap - price) / cap) * 100);
+}
+
+function buildPercentageOfferLink(pctMode = 'all', pctVal = '') {
+  const n = Math.max(0, Math.min(99, Number(pctVal || 0)));
+  if (pctMode === 'upto' && n > 0) return `/shop?on_sale=1&max_discount=${n}`;
+  if (pctMode === 'min' && n > 0) return `/shop?on_sale=1&min_discount=${n}`;
+  if (pctMode === 'exact' && n > 0) return `/shop?on_sale=1&min_discount=${n}&max_discount=${n}`;
+  return '/shop?on_sale=1';
+}
+
+function OfferProductsPicker({ banner, products = [], categories = [], onUpdateBanner }) {
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [catFilter, setCatFilter] = useState('');
+  const [pctMode, setPctMode] = useState('all'); // 'all' | 'upto' | 'min' | 'exact'
+  const [pctVal, setPctVal] = useState('50');
 
   const selectedIds = Array.isArray(banner.offer_product_ids) && banner.offer_product_ids.length > 0
     ? banner.offer_product_ids.map(Number)
@@ -203,13 +220,27 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
     .filter((p) => p.compare_at_price && Number(p.compare_at_price) > Number(p.price))
     .map((p) => Number(p.id));
 
+  const pctNum = Math.max(0, Math.min(99, Number(pctVal || 0)));
+  const matchesPctRule = (p) => {
+    const pct = calcProductDiscountPct(p);
+    if (pctMode === 'all') return true;
+    if (pct <= 0) return false;
+    if (pctNum <= 0) return true;
+    if (pctMode === 'upto') return pct <= pctNum;
+    if (pctMode === 'min') return pct >= pctNum;
+    if (pctMode === 'exact') return pct === pctNum;
+    return true;
+  };
+
+  const pctMatchingIds = products.filter((p) => calcProductDiscountPct(p) > 0 && matchesPctRule(p)).map((p) => Number(p.id));
+
   const visibleProducts = products.filter((p) => {
     const matchSearch =
       !searchTerm.trim() ||
       p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (p.category || '').toLowerCase().includes(searchTerm.toLowerCase());
     const matchCat = !catFilter || (p.category || '').toLowerCase() === catFilter.toLowerCase();
-    return matchSearch && matchCat;
+    return matchSearch && matchCat && matchesPctRule(p);
   });
 
   const applyIds = (nextIds, nextTitle = banner.offer_title || banner.title || 'Special Offer Picks') => {
@@ -233,7 +264,7 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
     <div className="sm:col-span-2 lg:col-span-3 rounded-2xl border border-[#FEB50D]/45 bg-[#FFF9EB]/90 p-3 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-bold text-[#09226C]">Quick Offer Shortcuts:</span>
+          <span className="font-bold text-[#09226C]">Quick Offer &amp; % Discount Filter:</span>
           <button
             type="button"
             onClick={() =>
@@ -244,7 +275,7 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
             }
             className="px-2.5 py-1.5 rounded-xl bg-white border border-[#09226C]/20 text-xs font-bold text-[#09226C] hover:border-[#09226C] cursor-pointer"
           >
-            All % Discounted Products
+            All % Discounted ({discountedIds.length})
           </button>
 
           <button
@@ -261,6 +292,67 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
           <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
             Linked to {selectedIds.length} selected offer product{selectedIds.length > 1 ? 's' : ''}
           </span>
+        )}
+      </div>
+
+      {/* Discount Percentage Rule & Instant Dynamic Offer Link */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#09226C]/12 bg-white px-2.5 py-2 text-xs">
+        <select
+          value={pctMode}
+          onChange={(e) => setPctMode(e.target.value)}
+          aria-label="Discount percentage filter mode"
+          className="rounded-lg border border-[#09226C]/20 px-2 py-1 text-xs font-semibold bg-[#FFFDF8]"
+        >
+          <option value="all">Filter by % Off: Show All Products</option>
+          <option value="upto">Up to % Off (1% – X%)</option>
+          <option value="min">At Least % Off (X%+)</option>
+          <option value="exact">Exact Flat % Off (X%)</option>
+        </select>
+
+        {pctMode !== 'all' && (
+          <>
+            <div className="inline-flex items-center gap-1">
+              <input
+                type="number"
+                min={1}
+                max={99}
+                value={pctVal}
+                onChange={(e) => setPctVal(e.target.value)}
+                className="w-16 rounded-lg border border-[#09226C]/20 px-2 py-1 text-xs font-bold text-center"
+              />
+              <span className="font-bold text-[#09226C]">%</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1">
+              {['10', '20', '30', '40', '50', '60'].map((pChip) => (
+                <button
+                  key={pChip}
+                  type="button"
+                  onClick={() => setPctVal(pChip)}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer ${
+                    String(pctVal) === pChip
+                      ? 'bg-[#09226C] text-white border-[#09226C]'
+                      : 'bg-[#FFF9EB] text-[#09226C] border-[#09226C]/15'
+                  }`}
+                >
+                  {pChip}%
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateBanner({
+                  primary_btn_link: buildPercentageOfferLink(pctMode, pctVal),
+                  offer_product_ids: [],
+                })
+              }
+              className="px-2.5 py-1 rounded-lg bg-[#09226C] hover:bg-[#FEB50D] hover:text-[#09226C] text-white text-[11px] font-bold cursor-pointer transition-colors"
+            >
+              Link Auto-Matching ({pctMatchingIds.length} products)
+            </button>
+          </>
         )}
       </div>
 
@@ -300,11 +392,20 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
                 </option>
               ))}
             </select>
-            {discountedIds.length > 0 && (
+            {pctMode !== 'all' && visibleProducts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => applyIds(visibleProducts.map((p) => Number(p.id)))}
+                className="px-2.5 py-1.5 rounded-lg bg-[#FEB50D] text-[#09226C] text-[11px] font-bold cursor-pointer"
+              >
+                Select All Matching ({visibleProducts.length})
+              </button>
+            )}
+            {discountedIds.length > 0 && pctMode === 'all' && (
               <button
                 type="button"
                 onClick={() => applyIds(discountedIds)}
-                className="px-2.5 py-1.5 rounded-lg bg-[#09226C] text-white text-[11px] font-bold"
+                className="px-2.5 py-1.5 rounded-lg bg-[#09226C] text-white text-[11px] font-bold cursor-pointer"
               >
                 Select All % Off ({discountedIds.length})
               </button>
@@ -315,10 +416,10 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
                 onClick={() =>
                   onUpdateBanner({
                     offer_product_ids: [],
-                    primary_btn_link: '/shop',
+                    primary_btn_link: '',
                   })
                 }
-                className="px-2 py-1.5 rounded-lg border border-red-200 text-red-600 text-[11px] font-bold"
+                className="px-2 py-1.5 rounded-lg border border-red-200 text-red-600 text-[11px] font-bold cursor-pointer"
               >
                 Clear
               </button>
@@ -604,7 +705,18 @@ function BannerButtonStyler({ banner, onUpdateBanner, allowHideToggle = true, sh
   );
 }
 
-function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onUpload, onFrameFit, onPickMedia }) {
+function BannerCarouselEditor({
+  label,
+  slidesJson,
+  fallbackSingle,
+  onChange,
+  onUpload,
+  onFrameFit,
+  onPickMedia,
+  categories = [],
+  collections = [],
+  products = [],
+}) {
   let rawSlides = [];
   let hasExplicitJsonArray = false;
   if (slidesJson) {
@@ -620,7 +732,18 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
 
   const slides = rawSlides.map((s) =>
     typeof s === 'string'
-      ? { url: s, mobile_image: '', alt_text: '', focal_point: 'center', start_at: '', end_at: '', enabled: true }
+      ? {
+          url: s,
+          mobile_image: '',
+          alt_text: '',
+          focal_point: 'center',
+          start_at: '',
+          end_at: '',
+          enabled: true,
+          link_url: '',
+          offer_product_ids: [],
+          offer_title: '',
+        }
       : {
           url: s?.desktop_image || s?.url || '',
           mobile_image: s?.mobile_image || '',
@@ -629,6 +752,9 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
           start_at: s?.start_at || '',
           end_at: s?.end_at || '',
           enabled: s?.enabled !== false,
+          link_url: (s?.link_url || s?.primary_btn_link || '').trim(),
+          offer_product_ids: Array.isArray(s?.offer_product_ids) ? s.offer_product_ids : [],
+          offer_title: s?.offer_title || '',
         }
   );
   const activeCount = slides.filter((s) => s.enabled).length;
@@ -657,7 +783,18 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
             onClick={() =>
               commit([
                 ...slides,
-                { url: '', mobile_image: '', alt_text: '', focal_point: 'center', start_at: '', end_at: '', enabled: true },
+                {
+                  url: '',
+                  mobile_image: '',
+                  alt_text: '',
+                  focal_point: 'center',
+                  start_at: '',
+                  end_at: '',
+                  enabled: true,
+                  link_url: '',
+                  offer_product_ids: [],
+                  offer_title: '',
+                },
               ])
             }
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#FEB50D] text-[#09226C] text-xs font-bold cursor-pointer"
@@ -918,6 +1055,29 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
                 className="rounded-lg border border-[#09226C]/15 px-2 py-1 bg-white"
               />
             </div>
+
+            <BannerDestinationField
+              banner={{
+                title: slide.alt_text || `${label} Slide ${idx + 1}`,
+                image: slide.url,
+                primary_btn_link: slide.link_url || '',
+                offer_product_ids: slide.offer_product_ids || [],
+                offer_title: slide.offer_title || slide.alt_text || `${label} Offers`,
+              }}
+              categories={categories}
+              collections={collections}
+              products={products}
+              onUpdateBanner={(patch) => {
+                const next = [...slides];
+                next[idx] = {
+                  ...slide,
+                  ...(patch.primary_btn_link !== undefined ? { link_url: patch.primary_btn_link } : {}),
+                  ...(patch.offer_product_ids !== undefined ? { offer_product_ids: patch.offer_product_ids } : {}),
+                  ...(patch.offer_title !== undefined ? { offer_title: patch.offer_title } : {}),
+                };
+                commit(next);
+              }}
+            />
           </div>
         ))}
         {slides.length === 0 && (
@@ -1208,6 +1368,9 @@ function OptionalShowcaseEditor({
                 onUpload={(file, cb) => onUpload(file, 'banners', cb)}
                 onFrameFit={onFrameFit}
                 onPickMedia={onPickMedia}
+                categories={categories}
+                collections={collections}
+                products={products}
               />
             </div>
           ))}
@@ -1733,7 +1896,7 @@ export default function AdminPage() {
         headline_accent: 'Up to 50% Off.',
         subtext: 'Limited time offers on MOWS streetwear.',
         primary_btn_text: 'Shop Sale Now',
-        primary_btn_link: '/shop',
+        primary_btn_link: '',
         primary_btn_bg: '#09226C',
         primary_btn_text_color: '#FFFFFF',
       },
@@ -1766,7 +1929,7 @@ export default function AdminPage() {
         focal_point: 'center',
         start_at: '',
         end_at: '',
-        primary_btn_link: '/shop?on_sale=1',
+        primary_btn_link: '',
         offer_product_ids: [],
         offer_title: 'Special MOWS Picks',
       },
@@ -3753,6 +3916,9 @@ export default function AdminPage() {
                   onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
                   onFrameFit={(opts) => setFrameFitter(opts)}
                   onPickMedia={openMediaPicker}
+                  categories={categories}
+                  collections={collections}
+                  products={products}
                 />
                 <DynamicLinkField
                   label="Category Click Link"
@@ -3994,6 +4160,9 @@ export default function AdminPage() {
                   onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
                   onFrameFit={(opts) => setFrameFitter(opts)}
                   onPickMedia={openMediaPicker}
+                  categories={categories}
+                  collections={collections}
+                  products={products}
                 />
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                   <div className="sm:col-span-7">
@@ -4913,6 +5082,9 @@ export default function AdminPage() {
                     onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
                     onFrameFit={(opts) => setFrameFitter(opts)}
                     onPickMedia={openMediaPicker}
+                    categories={categories}
+                    collections={collections}
+                    products={products}
                   />
                 </div>
               ))}
@@ -4994,6 +5166,9 @@ export default function AdminPage() {
                     })
                   }
                   onPickMedia={openMediaPicker}
+                  categories={categories}
+                  collections={collections}
+                  products={products}
                 />
               </div>
 
@@ -5829,6 +6004,9 @@ export default function AdminPage() {
                   onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
                   onFrameFit={(opts) => setFrameFitter(opts)}
                   onPickMedia={openMediaPicker}
+                  categories={categories}
+                  collections={collections}
+                  products={products}
                 />
               </div>
 

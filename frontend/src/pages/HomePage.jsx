@@ -15,6 +15,7 @@ import {
   FALLBACK_PRODUCTS,
   isScheduleActive,
   parseJsonList,
+  resolveBannerDestinationLink,
   resolveCategoryLink,
   resolveHomepageSectionOrder,
   resolveOptionalLink,
@@ -301,8 +302,8 @@ export default function HomePage() {
           <div className="max-w-[1320px] mx-auto sm:px-6 lg:px-8 sm:py-4">
             <div className="relative overflow-hidden sm:rounded-2xl sm:border sm:border-[#09226C]/10 sm:shadow-xs flex items-center justify-center">
               <HeroMotionGraphics isFullBanner />
-              {activeSlide.primary_btn_link ? (
-                <SmartLink to={activeSlide.primary_btn_link} className="block w-full relative z-10">
+              {resolveBannerDestinationLink(activeSlide.primary_btn_link) ? (
+                <SmartLink to={resolveBannerDestinationLink(activeSlide.primary_btn_link)} className="block w-full relative z-10">
                   <img
                     src={heroImage}
                     alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
@@ -365,7 +366,7 @@ export default function HomePage() {
                 </>
               )}
 
-              {activeSlide.show_overlay_btn && activeSlide.primary_btn_text && (
+              {activeSlide.show_overlay_btn && activeSlide.primary_btn_text && resolveBannerDestinationLink(activeSlide.primary_btn_link) && (
                 typeof activeSlide.btn_x === 'number' && typeof activeSlide.btn_y === 'number' ? (
                   <div
                     style={{
@@ -376,7 +377,7 @@ export default function HomePage() {
                     className="absolute z-20 pointer-events-none"
                   >
                     <SmartLink
-                      to={activeSlide.primary_btn_link || '/shop'}
+                      to={resolveBannerDestinationLink(activeSlide.primary_btn_link)}
                       style={{
                         backgroundColor: activeSlide.primary_btn_bg || '#09226C',
                         color: activeSlide.primary_btn_text_color || '#FFFFFF',
@@ -400,7 +401,7 @@ export default function HomePage() {
                     }`}
                   >
                     <SmartLink
-                      to={activeSlide.primary_btn_link || '/shop'}
+                      to={resolveBannerDestinationLink(activeSlide.primary_btn_link)}
                       style={{
                         backgroundColor: activeSlide.primary_btn_bg || '#09226C',
                         color: activeSlide.primary_btn_text_color || '#FFFFFF',
@@ -466,9 +467,9 @@ export default function HomePage() {
               )}
 
               <div className="mt-5 flex flex-wrap items-center justify-center gap-3 animate-mows-fade-up animate-delay-200">
-                {activeSlide.primary_btn_text && (
+                {activeSlide.primary_btn_text && resolveBannerDestinationLink(activeSlide.primary_btn_link) && (
                   <SmartLink
-                    to={activeSlide.primary_btn_link || '/new-arrivals'}
+                    to={resolveBannerDestinationLink(activeSlide.primary_btn_link)}
                     style={{
                       backgroundColor: activeSlide.primary_btn_bg || '#09226C',
                       color: activeSlide.primary_btn_text_color || '#FFFFFF',
@@ -858,8 +859,8 @@ export default function HomePage() {
                 >
                   <HeroMotionGraphics isFullBanner />
 
-                  {activeMidSlide.primary_btn_link ? (
-                    <SmartLink to={activeMidSlide.primary_btn_link} className="block w-full relative z-10">
+                  {resolveBannerDestinationLink(activeMidSlide.primary_btn_link) ? (
+                    <SmartLink to={resolveBannerDestinationLink(activeMidSlide.primary_btn_link)} className="block w-full relative z-10">
                       <img
                         src={activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
                         alt={activeMidSlide.alt_text || activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
@@ -922,7 +923,7 @@ export default function HomePage() {
                     </>
                   )}
 
-                  {activeMidSlide.show_overlay_btn && activeMidSlide.primary_btn_text && (
+                  {activeMidSlide.show_overlay_btn && activeMidSlide.primary_btn_text && resolveBannerDestinationLink(activeMidSlide.primary_btn_link) && (
                     typeof activeMidSlide.btn_x === 'number' && typeof activeMidSlide.btn_y === 'number' ? (
                       <div
                         style={{
@@ -933,7 +934,7 @@ export default function HomePage() {
                         className="absolute z-20 pointer-events-none"
                       >
                         <SmartLink
-                          to={activeMidSlide.primary_btn_link || '/shop'}
+                          to={resolveBannerDestinationLink(activeMidSlide.primary_btn_link)}
                           style={{
                             backgroundColor: activeMidSlide.primary_btn_bg || '#09226C',
                             color: activeMidSlide.primary_btn_text_color || '#FFFFFF',
@@ -957,7 +958,7 @@ export default function HomePage() {
                         }`}
                       >
                         <SmartLink
-                          to={activeMidSlide.primary_btn_link || '/shop'}
+                          to={resolveBannerDestinationLink(activeMidSlide.primary_btn_link)}
                           style={{
                             backgroundColor: activeMidSlide.primary_btn_bg || '#09226C',
                             color: activeMidSlide.primary_btn_text_color || '#FFFFFF',

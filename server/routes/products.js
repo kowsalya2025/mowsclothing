@@ -159,8 +159,32 @@ router.get('/products', async (req, res) => {
       );
       availableContextPool = availableContextPool.filter((p) => idSet.has(Number(p.id)));
     }
+    const calcDiscountPct = (p) => {
+      const cap = Number(p.compare_at_price || 0);
+      const price = Number(p.price || 0);
+      if (!cap || cap <= price) return 0;
+      return Math.round(((cap - price) / cap) * 100);
+    };
+    const minDiscount =
+      req.query.min_discount !== undefined && req.query.min_discount !== '' && !Number.isNaN(Number(req.query.min_discount))
+        ? Number(req.query.min_discount)
+        : null;
+    const maxDiscount =
+      req.query.max_discount !== undefined && req.query.max_discount !== '' && !Number.isNaN(Number(req.query.max_discount))
+        ? Number(req.query.max_discount)
+        : null;
+
     if (req.query.on_sale === '1') {
       availableContextPool = availableContextPool.filter((p) => p.compare_at_price && p.compare_at_price > p.price);
+    }
+    if (minDiscount !== null && minDiscount > 0) {
+      availableContextPool = availableContextPool.filter((p) => calcDiscountPct(p) >= minDiscount);
+    }
+    if (maxDiscount !== null && maxDiscount > 0) {
+      availableContextPool = availableContextPool.filter((p) => {
+        const pct = calcDiscountPct(p);
+        return pct > 0 && pct <= maxDiscount;
+      });
     }
     if (req.query.new_arrivals === '1') {
       availableContextPool = availableContextPool.filter((p) => Number(p.is_new_arrival) === 1);
@@ -301,6 +325,15 @@ router.get('/products', async (req, res) => {
 
     if (req.query.on_sale === '1') {
       items = items.filter((p) => p.compare_at_price && p.compare_at_price > p.price);
+    }
+    if (minDiscount !== null && minDiscount > 0) {
+      items = items.filter((p) => calcDiscountPct(p) >= minDiscount);
+    }
+    if (maxDiscount !== null && maxDiscount > 0) {
+      items = items.filter((p) => {
+        const pct = calcDiscountPct(p);
+        return pct > 0 && pct <= maxDiscount;
+      });
     }
 
     if (req.query.sub) {

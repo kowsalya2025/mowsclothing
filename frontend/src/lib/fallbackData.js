@@ -290,6 +290,9 @@ export function extractActiveBannerItems(rawJson, maxCount = 8) {
             mobile_image: mobile || desktop,
             alt_text: (item.alt_text || '').trim(),
             focal_point: item.focal_point || 'center',
+            link_url: (item.link_url || item.primary_btn_link || '').trim(),
+            offer_product_ids: Array.isArray(item.offer_product_ids) ? item.offer_product_ids : [],
+            offer_title: (item.offer_title || '').trim(),
           };
         })
         .slice(0, maxCount);
@@ -545,4 +548,20 @@ export function resolveShopFilterHierarchy(rawJson) {
     collection: cleanArr(parsed?.collection, DEFAULT_SHOP_FILTER_HIERARCHY.collection, 'style'),
     auto_hide_single: parsed && 'auto_hide_single' in parsed ? Boolean(parsed.auto_hide_single) : true,
   };
+}
+
+export function resolveBannerDestinationLink(rawLink = '') {
+  const link = String(rawLink || '').trim();
+  if (!link) return '';
+  if (/^https?:\/\//i.test(link)) return link;
+  if (link.includes('#')) return link;
+  if (
+    link.startsWith('/shop') ||
+    link.startsWith('/new-arrivals') ||
+    link.startsWith('/best-sellers') ||
+    link.startsWith('/collections/')
+  ) {
+    return `${link}#shop-products`;
+  }
+  return link;
 }
