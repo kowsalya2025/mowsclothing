@@ -1022,6 +1022,8 @@ export default function AdminPage() {
   const [productStatusFilter, setProductStatusFilter] = useState('all');
   const [settingsForm, setSettingsForm] = useState({});
   const [settingsDirty, setSettingsDirty] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [dirtyCategoryIds, setDirtyCategoryIds] = useState([]);
   const [banners, setBanners] = useState([]);
   const [midBanners, setMidBanners] = useState([]);
   const [coupons, setCoupons] = useState([]);
@@ -1175,7 +1177,7 @@ export default function AdminPage() {
       if (sett?.mid_banners_json) {
         try {
           const arr = JSON.parse(sett.mid_banners_json);
-          if (Array.isArray(arr)) parsedMid = arr.slice(0, 3);
+          if (Array.isArray(arr)) parsedMid = arr.slice(0, 12);
         } catch {}
       }
       setMidBanners(parsedMid);
@@ -1432,34 +1434,55 @@ export default function AdminPage() {
 
   const handleSaveSettings = async (e) => {
     e?.preventDefault();
-    const first = banners[0] || {};
-    const payload = {
-      ...settingsForm,
-      hero_banners_json: JSON.stringify(banners.slice(0, 20)),
-      mid_banners_json: JSON.stringify(midBanners.slice(0, 12)),
-      hero_mode: first.mode || 'split',
-      hero_image: first.desktop_image || first.image || '/assets/hero-mows-banner.jpg',
-      hero_bg_color: first.bg_color || '#FDF7EB',
-      hero_bg_image: first.bg_image || '',
-      hero_show_logo: first.show_logo !== false ? '1' : '0',
-      hero_headline_top: first.headline_top || 'Little styles.',
-      hero_headline_accent: first.headline_accent || 'Big personalities.',
-      hero_subtext: first.subtext || '',
-      hero_btn_text: first.primary_btn_text || 'Shop New Arrivals',
-      hero_btn_link: first.primary_btn_link || '/new-arrivals',
-      hero_btn_bg: first.primary_btn_bg || '#09226C',
-      hero_btn_text_color: first.primary_btn_text_color || '#FFFFFF',
-      hero_secondary_btn_text: first.secondary_btn_text || '',
-      hero_secondary_btn_link: first.secondary_btn_link || '/collections',
-    };
-    await apiRequest('/admin/settings', {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
-    setSettingsDirty(false);
-    await refreshStorefront();
-    await loadAll();
-    showToast('Store settings & banners saved!');
+    setSettingsSaving(true);
+    setError('');
+    try {
+      const first = banners[0] || {};
+      const payload = {
+        ...settingsForm,
+        hero_banners_json: JSON.stringify(banners.slice(0, 20)),
+        mid_banners_json: JSON.stringify(midBanners.slice(0, 12)),
+        hero_mode: first.mode || 'split',
+        hero_image: first.desktop_image || first.image || '/assets/hero-mows-banner.jpg',
+        hero_bg_color: first.bg_color || '#FDF7EB',
+        hero_bg_image: first.bg_image || '',
+        hero_show_logo: first.show_logo !== false ? '1' : '0',
+        hero_headline_top: first.headline_top || 'Little styles.',
+        hero_headline_accent: first.headline_accent || 'Big personalities.',
+        hero_subtext: first.subtext || '',
+        hero_btn_text: first.primary_btn_text || 'Shop New Arrivals',
+        hero_btn_link: first.primary_btn_link || '/new-arrivals',
+        hero_btn_bg: first.primary_btn_bg || '#09226C',
+        hero_btn_text_color: first.primary_btn_text_color || '#FFFFFF',
+        hero_secondary_btn_text: first.secondary_btn_text || '',
+        hero_secondary_btn_link: first.secondary_btn_link || '/collections',
+      };
+      await apiRequest('/admin/settings', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+
+      if (dirtyCategoryIds.length > 0) {
+        const dirtyCats = categories.filter((c) => dirtyCategoryIds.includes(c.id));
+        await Promise.all(
+          dirtyCats.map((cat) =>
+            apiRequest(`/admin/categories/${cat.id}`, {
+              method: 'PUT',
+              body: JSON.stringify(cat),
+            })
+          )
+        );
+        setDirtyCategoryIds([]);
+      }
+
+      setSettingsDirty(false);
+      await Promise.all([refreshStorefront(), loadAll()]);
+      showToast('All store settings & banners saved!');
+    } catch (err) {
+      setError(err.message || 'Could not save store settings & banners.');
+    } finally {
+      setSettingsSaving(false);
+    }
   };
 
   const updateBanner = (idx, patch) => {
@@ -1859,6 +1882,21 @@ export default function AdminPage() {
 
       {error && (
         <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>
+      )}
+
+      {(notice || error) && (
+        <div className="fixed top-24 right-4 z-[1050] max-w-sm">
+          {notice && (
+            <div className="px-4 py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-bold shadow-xl border border-white/25">
+              ✓ {notice}
+            </div>
+          )}
+          {error && (
+            <div className="mt-1 px-4 py-2.5 rounded-2xl bg-red-600 text-white text-xs font-bold shadow-xl border border-white/25">
+              ⚠ {error}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Admin Tabs (Role-Gated: Owner sees all; Staff sees catalog/orders/collections only) */}
@@ -4739,19 +4777,22 @@ export default function AdminPage() {
                     <button
                       type="button"
                       onClick={async () => {
+                        setError('');
                         try {
                           await apiRequest(`/admin/categories/${cat.id}`, {
                             method: 'PUT',
                             body: JSON.stringify(cat),
                           });
                           setHighlightCategoryId(null);
-                          showToast(`${cat.name} carousel banners saved`);
-                          refreshStorefront();
+                          setDirtyCategoryIds((ids) => ids.filter((id) => id !== cat.id));
+                          await Promise.all([refreshStorefront(), loadAll()]);
+                          showToast(`${cat.name} carousel banners saved & published!`);
                         } catch (err) {
+                          setError(err.message);
                           showToast(err.message);
                         }
                       }}
-                      className="px-3 py-1.5 rounded-full bg-[#09226C] text-white text-xs font-bold hover:bg-[#FEB50D] hover:text-[#09226C]"
+                      className="px-3 py-1.5 rounded-full bg-[#09226C] text-white text-xs font-bold hover:bg-[#FEB50D] hover:text-[#09226C] cursor-pointer"
                     >
                       Save {cat.name} Banners
                     </button>
@@ -4760,7 +4801,9 @@ export default function AdminPage() {
                     label={`${cat.name} Carousel Slides`}
                     slidesJson={cat.banner_images_json}
                     fallbackSingle={cat.banner_image_url}
-                    onChange={(nextJson, firstUrl) =>
+                    onChange={(nextJson, firstUrl) => {
+                      setSettingsDirty(true);
+                      setDirtyCategoryIds((ids) => (ids.includes(cat.id) ? ids : [...ids, cat.id]));
                       setCategories((prev) =>
                         prev.map((item) =>
                           item.id === cat.id
@@ -4771,8 +4814,8 @@ export default function AdminPage() {
                               }
                             : item
                         )
-                      )
-                    }
+                      );
+                    }}
                     onUpload={(file, cb) => handleUploadImage(file, 'banners', cb)}
                     onFrameFit={(opts) => setFrameFitter(opts)}
                     onPickMedia={openMediaPicker}
@@ -5759,9 +5802,10 @@ export default function AdminPage() {
                 categories={categories}
                 collections={collections}
                 products={products}
-                onChangeItems={(nextItems) =>
-                  setSettingsForm({ ...settingsForm, shop_the_look_json: JSON.stringify(nextItems) })
-                }
+                onChangeItems={(nextItems) => {
+                  setSettingsDirty(true);
+                  setSettingsForm({ ...settingsForm, shop_the_look_json: JSON.stringify(nextItems) });
+                }}
                 onUpload={handleUploadImage}
                 onFrameFit={(opts) => setFrameFitter(opts)}
                 onPickMedia={openMediaPicker}
@@ -5777,9 +5821,10 @@ export default function AdminPage() {
                 categories={categories}
                 collections={collections}
                 products={products}
-                onChangeItems={(nextItems) =>
-                  setSettingsForm({ ...settingsForm, customer_gallery_json: JSON.stringify(nextItems) })
-                }
+                onChangeItems={(nextItems) => {
+                  setSettingsDirty(true);
+                  setSettingsForm({ ...settingsForm, customer_gallery_json: JSON.stringify(nextItems) });
+                }}
                 onUpload={handleUploadImage}
                 onFrameFit={(opts) => setFrameFitter(opts)}
                 onPickMedia={openMediaPicker}
@@ -5787,15 +5832,24 @@ export default function AdminPage() {
             </div>
           </div>
 
-          <div className="sticky bottom-3 z-30 flex flex-wrap items-center justify-between gap-3 bg-[#09226C] text-white rounded-2xl px-5 py-3 shadow-xl border border-[#FEB50D]/40">
+          <div className="sticky bottom-3 z-40 flex flex-wrap items-center justify-between gap-3 bg-[#09226C] text-white rounded-2xl px-5 py-3 shadow-xl border border-[#FEB50D]/40">
             <span className="text-xs font-bold">
-              {settingsDirty ? '● Unsaved banner or store settings changes' : 'All storefront settings & banners loaded'}
+              {notice ? (
+                <span className="text-emerald-300">✓ {notice}</span>
+              ) : error ? (
+                <span className="text-red-300">⚠ {error}</span>
+              ) : settingsDirty || dirtyCategoryIds.length > 0 ? (
+                '● Unsaved banner or store settings changes — click Save to publish'
+              ) : (
+                'All storefront settings & banners loaded'
+              )}
             </span>
             <button
               type="submit"
-              className="px-6 py-2 rounded-full bg-[#FEB50D] text-[#09226C] font-extrabold text-xs sm:text-sm cursor-pointer hover:brightness-95"
+              disabled={settingsSaving}
+              className="px-6 py-2 rounded-full bg-[#FEB50D] text-[#09226C] font-extrabold text-xs sm:text-sm cursor-pointer hover:brightness-95 disabled:opacity-60"
             >
-              Save Store Settings &amp; Banners
+              {settingsSaving ? 'Saving Settings & Banners...' : 'Save Store Settings & Banners'}
             </button>
           </div>
         </form>

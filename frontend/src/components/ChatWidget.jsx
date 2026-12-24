@@ -316,9 +316,9 @@ export default function ChatWidget() {
     return (WELCOME_BY_LANG[language] || WELCOME_BY_LANG.en).quickReplies;
   })();
 
-  return (
+  return pathname.startsWith('/admin') ? null : (
     <>
-      {/* Floating WhatsApp Enquiry + AI Chatbot Launchers (Visible on Every Page) */}
+      {/* Floating WhatsApp Enquiry + AI Chatbot Launchers (Customer Pages Only — never overlays Admin) */}
       {!open && (
         <div
           className={`fixed right-3 sm:right-6 z-40 flex flex-col items-end gap-2 ${

@@ -562,6 +562,21 @@ async function handleSaveCollection(req, res, id = null) {
           : JSON.stringify((data.banner_images_json || []).slice(0, 15))
         : null;
 
+    let colBanner = cleanString(data.banner_image_url || '', 500) || null;
+    if (bannerList) {
+      try {
+        const parsed = JSON.parse(bannerList);
+        if (Array.isArray(parsed)) {
+          const activeSlide = parsed.find((item) =>
+            typeof item === 'string' ? Boolean(item) : item?.enabled !== false && Boolean(item?.desktop_image || item?.url)
+          );
+          const candidate =
+            typeof activeSlide === 'string' ? activeSlide : activeSlide?.desktop_image || activeSlide?.url || '';
+          if (candidate) colBanner = cleanString(candidate, 500);
+        }
+      } catch {}
+    }
+
     const doc = {
       id: finalId,
       slug: slugify(slugSource),
@@ -571,7 +586,7 @@ async function handleSaveCollection(req, res, id = null) {
       bg_color: cleanString(data.bg_color || '#FFF9EB', 20),
       accent_color: cleanString(data.accent_color || '#FEB50D', 20),
       image_url: cleanString(data.image_url || '', 500) || null,
-      banner_image_url: cleanString(data.banner_image_url || '', 500) || null,
+      banner_image_url: colBanner,
       banner_images_json: bannerList,
       sort_order: Number(data.sort_order || 0),
       is_active: data.is_active === undefined || Boolean(Number(data.is_active)) ? 1 : 0,
@@ -628,10 +643,11 @@ async function handleSaveCategory(req, res, id = null) {
           : JSON.stringify((data.banner_images_json || []).slice(0, 15))
         : null;
 
-    if (!banner && bannerList) {
+    if (bannerList) {
       try {
         const parsed = JSON.parse(bannerList);
         if (Array.isArray(parsed)) {
+          let firstActive = '';
           for (const item of parsed) {
             const candidate =
               typeof item === 'string'
@@ -640,10 +656,11 @@ async function handleSaveCategory(req, res, id = null) {
                 ? item?.desktop_image || item?.url || ''
                 : '';
             if (candidate) {
-              banner = cleanString(candidate, 500);
+              firstActive = cleanString(candidate, 500);
               break;
             }
           }
+          banner = firstActive || banner || null;
         }
       } catch {}
     }
