@@ -70,6 +70,24 @@ function normalizeSizeLabel(val = '') {
   return cleanString(val, 30).replace(/\s+/g, '').toUpperCase();
 }
 
+const SEARCH_SYNONYM_GROUPS = [
+  ['cargo', 'cargos', 'jogger', 'joggers', 'pant', 'pants', 'trousers', 'bottom', 'bottoms'],
+  ['tee', 'tees', 't-shirt', 't-shirts', 'tshirt', 'tshirts'],
+  ['coord', 'coords', 'co-ord', 'co-ords', 'co-ordinated', 'coordinated', 'set', 'sets'],
+  ['hoodie', 'hoodies', 'sweatshirt', 'sweatshirts', 'fleece', 'pullover'],
+  ['short', 'shorts', 'chino'],
+  ['oversize', 'oversized', 'relaxed', 'baggy'],
+];
+
+function getExpandedTokens(tok = '') {
+  const clean = tok.toLowerCase().trim();
+  if (!clean) return [];
+  for (const grp of SEARCH_SYNONYM_GROUPS) {
+    if (grp.includes(clean)) return grp;
+  }
+  return [clean];
+}
+
 function splitColorTokens(raw = '') {
   return String(raw || '')
     .split(/[,/&|+]+/)
@@ -242,11 +260,14 @@ router.get('/products', async (req, res) => {
           .join(' ')
           .toLowerCase();
         return tokens.every((tok) => {
-          if (tok.length <= 2) {
-            const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            return new RegExp(`\\b${escaped}`, 'i').test(haystack);
-          }
-          return haystack.includes(tok);
+          const synonyms = getExpandedTokens(tok);
+          return synonyms.some((syn) => {
+            if (syn.length <= 2) {
+              const escaped = syn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              return new RegExp(`\\b${escaped}`, 'i').test(haystack);
+            }
+            return haystack.includes(syn);
+          });
         });
       });
     }
@@ -331,8 +352,11 @@ router.get('/products/:slug', async (req, res) => {
   try {
     const db = await getDb();
     const slug = cleanString(req.params.slug, 160);
+    const slugCandidates = [slug];
+    if (/^mwos-/i.test(slug)) slugCandidates.push(slug.replace(/^mwos-/i, 'mows-'));
+    else if (/^mows-/i.test(slug)) slugCandidates.push(slug.replace(/^mows-/i, 'mwos-'));
     const [doc, collectionsRaw, activeRaw, recentOrders, settings] = await Promise.all([
-      db.collection('products').findOne({ slug, status: 'active' }),
+      db.collection('products').findOne({ slug: { $in: slugCandidates }, status: 'active' }),
       db.collection('collections').find({}).toArray(),
       db.collection('products').find({ status: 'active' }).toArray(),
       db.collection('orders').find({ order_status: { $ne: 'cancelled' } }).sort({ id: -1 }).limit(20).toArray(),

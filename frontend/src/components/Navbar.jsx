@@ -15,18 +15,38 @@ import MowsLogo from './MowsLogo';
 import { resolveCategoryLink } from '../lib/fallbackData';
 
 export default function Navbar() {
-  const { settings, collections, categories, cartCount, wishlistCount, setCartOpen, user, recordSearchQuery } = useStore();
+  const { settings, collections, categories, newArrivals, featuredStyles, recentlyPurchased, cartCount, wishlistCount, setCartOpen, user, recordSearchQuery } = useStore();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const navigate = useNavigate();
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
     recordSearchQuery(searchQuery.trim());
+    setSearchFocused(false);
     navigate(`/shop?search=${encodeURIComponent(searchQuery.trim())}`);
     setMobileOpen(false);
   };
+
+  const searchSuggestions = (() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const pool = [...(newArrivals || []), ...(featuredStyles || []), ...(recentlyPurchased || [])];
+    const seen = new Set();
+    const matchedProds = [];
+    for (const p of pool) {
+      if (!p?.slug || seen.has(p.slug)) continue;
+      seen.add(p.slug);
+      const hay = `${p.name || ''} ${p.category || ''} ${p.subcategory || ''} ${p.collection_name || ''}`.toLowerCase();
+      if (hay.includes(q) || (q.includes('cargo') && hay.includes('jogger')) || (q.includes('jogger') && hay.includes('cargo'))) {
+        matchedProds.push(p);
+        if (matchedProds.length >= 5) break;
+      }
+    }
+    return matchedProds;
+  })();
 
   const navLinkClass = ({ isActive }) =>
     isActive
@@ -269,6 +289,8 @@ export default function Navbar() {
               <input
                 type="text"
                 value={searchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search for style..."
                 className="w-44 xl:w-52 pl-4 pr-9 py-2 rounded-full bg-[#F5F6F8] border border-[#09226C]/12 text-xs text-[#09226C] placeholder:text-[#09226C]/55 focus:outline-none focus:bg-white focus:border-[#09226C]/40 transition-all"
@@ -280,6 +302,35 @@ export default function Navbar() {
               >
                 <Search className="w-4 h-4" />
               </button>
+              {searchFocused && searchSuggestions.length > 0 && (
+                <div className="absolute left-0 top-full mt-2 w-72 rounded-2xl bg-white shadow-xl border border-[#09226C]/15 p-2 z-50 space-y-1">
+                  {searchSuggestions.map((p) => (
+                    <Link
+                      key={p.slug}
+                      to={`/product/${p.slug}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setSearchFocused(false);
+                        setSearchQuery('');
+                      }}
+                      className="flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-[#FFF9EB] transition-colors"
+                    >
+                      <img src={p.primary_image} alt={p.name} className="w-9 h-10 rounded-lg object-cover border border-[#09226C]/10 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-[#09226C] truncate">{p.name}</p>
+                        <p className="text-[10px] text-[#09226C]/60 truncate">{p.category} · ₹{Number(p.price || 0).toLocaleString('en-IN')}</p>
+                      </div>
+                    </Link>
+                  ))}
+                  <button
+                    type="submit"
+                    onMouseDown={(e) => e.preventDefault()}
+                    className="w-full text-center py-1.5 rounded-xl bg-[#FFF4D6] text-[11px] font-bold text-[#09226C] hover:bg-[#FEB50D] cursor-pointer"
+                  >
+                    View all results for &ldquo;{searchQuery.trim()}&rdquo; →
+                  </button>
+                </div>
+              )}
             </form>
 
             <Link

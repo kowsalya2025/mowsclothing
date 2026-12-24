@@ -41,6 +41,43 @@ export function StoreProvider({ children }) {
     document.documentElement.style.setProperty('--mows-display-font', `"${fontName}"`);
   }, [settings.hero_font_family]);
 
+  // Inject Admin-configured SEO Search Console / Bing Verification + GA4 / Meta Pixel scripts once
+  useEffect(() => {
+    const setMeta = (name, content) => {
+      if (!content) return;
+      let el = document.head.querySelector(`meta[name="${name}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute('name', name);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+    setMeta('google-site-verification', settings.google_site_verification?.trim());
+    setMeta('msvalidate.01', settings.bing_site_verification?.trim());
+
+    const gaId = settings.ga4_measurement_id?.trim();
+    if (gaId && /^G-[A-Z0-9]+$/i.test(gaId) && !document.head.querySelector('script[data-mows-ga4]')) {
+      const s = document.createElement('script');
+      s.async = true;
+      s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
+      s.setAttribute('data-mows-ga4', gaId);
+      document.head.appendChild(s);
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      window.gtag('js', new Date());
+      window.gtag('config', gaId);
+    }
+
+    const pxId = settings.meta_pixel_id?.trim();
+    if (pxId && /^\d{6,20}$/.test(pxId) && !document.head.querySelector('script[data-mows-pixel]')) {
+      const ps = document.createElement('script');
+      ps.setAttribute('data-mows-pixel', pxId);
+      ps.textContent = `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${pxId}');fbq('track','PageView');`;
+      document.head.appendChild(ps);
+    }
+  }, [settings.google_site_verification, settings.bing_site_verification, settings.ga4_measurement_id, settings.meta_pixel_id]);
+
   const [cart, setCart] = useState(() => {
     try {
       const saved = localStorage.getItem('mows_cart');

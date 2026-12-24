@@ -511,8 +511,8 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-2 items-center">
-              <div className="flex gap-1.5 items-center">
+            <div className="grid grid-cols-1 gap-2.5">
+              <div className="flex flex-wrap gap-1.5 items-center min-w-0">
                 {slide.url && (
                   <img
                     src={slide.url}
@@ -523,13 +523,13 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
                 )}
                 <input
                   value={slide.url}
-                  placeholder="Desktop image (1600×600)"
+                  placeholder="Desktop banner URL (1920×800)"
                   onChange={(e) => {
                     const next = [...slides];
                     next[idx] = { ...slide, url: e.target.value };
                     commit(next);
                   }}
-                  className="flex-1 min-w-0 rounded-xl border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
+                  className="flex-1 min-w-[140px] rounded-xl border border-[#09226C]/20 px-2.5 py-1.5 text-xs bg-white"
                 />
                 <label className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-[11px] font-bold cursor-pointer shrink-0">
                   <Upload className="w-3 h-3" /> Desktop
@@ -582,7 +582,7 @@ function BannerCarouselEditor({ label, slidesJson, fallbackSingle, onChange, onU
                 )}
               </div>
 
-              <div className="flex gap-1.5 items-center">
+              <div className="flex flex-wrap gap-1.5 items-center min-w-0">
                 {slide.mobile_image && (
                   <img
                     src={slide.mobile_image}
@@ -4034,12 +4034,19 @@ export default function AdminPage() {
                       </select>
                     </div>
 
-                    <div className="sm:col-span-2 grid sm:grid-cols-2 gap-3">
-                      <div>
+                    <div className="sm:col-span-2 grid grid-cols-1 xl:grid-cols-2 gap-3">
+                      <div className="min-w-0">
                         <label className="block text-xs font-bold mb-1">
                           Desktop Banner Artwork (1920×800 · 12:5 wide)
                         </label>
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap gap-2 items-center">
+                          {(banner.desktop_image || banner.image) && (
+                            <img
+                              src={banner.desktop_image || banner.image}
+                              alt={banner.alt_text || `Hero Desktop ${idx + 1}`}
+                              className="w-16 h-9 rounded-lg object-cover border border-[#09226C]/15 shrink-0 bg-[#FFF9EB]"
+                            />
+                          )}
                           <input
                             value={banner.desktop_image || banner.image || ''}
                             onChange={(e) => updateBanner(idx, { desktop_image: e.target.value, image: e.target.value })}
@@ -4490,8 +4497,8 @@ export default function AdminPage() {
                   </div>
 
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start">
-                    <div className="sm:col-span-2 grid sm:grid-cols-2 gap-3">
-                      <div>
+                    <div className="sm:col-span-2 grid grid-cols-1 xl:grid-cols-2 gap-3">
+                      <div className="min-w-0">
                         <label className="block text-xs font-bold mb-1">Desktop Artwork (1920×800 · 12:5 wide)</label>
                         <div className="flex flex-wrap gap-2 items-center">
                           {(mb.desktop_image || mb.image) && (
@@ -5240,6 +5247,10 @@ export default function AdminPage() {
                 ['instagram_url', 'Instagram URL'],
                 ['youtube_url', 'YouTube URL'],
                 ['facebook_url', 'Facebook URL'],
+                ['google_site_verification', 'Google Search Console Verification Code'],
+                ['bing_site_verification', 'Bing Webmaster Verification Code'],
+                ['ga4_measurement_id', 'Google Analytics 4 (GA4) ID (e.g. G-XXXXXXXXXX)'],
+                ['meta_pixel_id', 'Meta / Facebook Pixel ID'],
               ].map(([key, label]) => (
                 <div key={key}>
                   <label className="block text-xs font-bold mb-1">{label}</label>
