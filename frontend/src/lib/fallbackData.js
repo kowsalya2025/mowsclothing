@@ -516,3 +516,33 @@ export function resolveShopInlineFilters(rawJson) {
   }
   return out;
 }
+
+export const DEFAULT_SHOP_FILTER_HIERARCHY = {
+  category: ['color', 'age'],
+  collection: ['color', 'age', 'category'],
+  auto_hide_single: true,
+};
+
+export function resolveShopFilterHierarchy(rawJson) {
+  let parsed = null;
+  if (rawJson && typeof rawJson === 'object' && !Array.isArray(rawJson)) {
+    parsed = rawJson;
+  } else if (typeof rawJson === 'string' && rawJson.trim()) {
+    try {
+      const p = JSON.parse(rawJson);
+      if (p && typeof p === 'object' && !Array.isArray(p)) parsed = p;
+    } catch {}
+  }
+
+  const validAll = new Set(DEFAULT_SHOP_INLINE_FILTERS.map((f) => f.key));
+  const cleanArr = (arr, fallback, disallow) => {
+    if (!Array.isArray(arr)) return [...fallback];
+    return Array.from(new Set(arr.filter((k) => validAll.has(k) && k !== disallow)));
+  };
+
+  return {
+    category: cleanArr(parsed?.category, DEFAULT_SHOP_FILTER_HIERARCHY.category, 'category'),
+    collection: cleanArr(parsed?.collection, DEFAULT_SHOP_FILTER_HIERARCHY.collection, 'style'),
+    auto_hide_single: parsed && 'auto_hide_single' in parsed ? Boolean(parsed.auto_hide_single) : true,
+  };
+}

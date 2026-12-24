@@ -6,6 +6,7 @@ import {
   DEFAULT_AGE_CATEGORIES,
   DEFAULT_CUSTOMER_GALLERY,
   DEFAULT_GENDER_OPTIONS,
+  DEFAULT_SHOP_FILTER_HIERARCHY,
   DEFAULT_SHOP_INLINE_FILTERS,
   DEFAULT_SHOP_THE_LOOK,
   DEFAULT_SUBCATEGORY_SHOWCASE,
@@ -14,6 +15,7 @@ import {
   FALLBACK_PRODUCTS,
   normalizeCategorySlug,
   parseJsonList,
+  resolveShopFilterHierarchy,
   resolveShopInlineFilters,
 } from '../lib/fallbackData';
 import { useStore } from '../context/StoreContext';
@@ -1387,8 +1389,32 @@ export default function ShopPage({ mode = 'all' }) {
                       sleeve: () => renderInlineSleeveCard(),
                       neck: () => renderInlineNeckCard(),
                     };
+                    const hierarchy = resolveShopFilterHierarchy(settings?.shop_filter_hierarchy_json);
+                    const isCategoryScope = Boolean(selectedCategory || selectedSub) && !collectionParam;
+                    const isCollectionScope = Boolean(collectionParam || (!selectedCategory && selectedCollection));
+                    const scopeAllowedKeys = isCollectionScope
+                      ? new Set(hierarchy.collection)
+                      : isCategoryScope
+                      ? new Set(hierarchy.category)
+                      : null;
+
+                    const isRedundantSingleInNarrowScope = (k) => {
+                      if (!hierarchy.auto_hide_single || !scopeAllowedKeys) return false;
+                      if (k === 'gender') return activeGenderOptions.length <= 1;
+                      if (k === 'category') return (facets.categories?.length || 0) <= 1;
+                      if (k === 'sleeve') return (facets.sleeve_types?.length || 0) <= 1;
+                      if (k === 'neck') return (facets.neck_styles?.length || 0) <= 1;
+                      if (k === 'style') {
+                        const colCnt = !collectionParam ? (facets.collections?.length || 0) : 0;
+                        const fitCnt = facets.fit_types?.length || 0;
+                        return colCnt + fitCnt <= 1;
+                      }
+                      return false;
+                    };
+
                     const activeInlineNodes = resolveShopInlineFilters(settings?.shop_inline_filters_json)
-                      .filter((f) => f.enabled)
+                      .filter((f) => (scopeAllowedKeys ? scopeAllowedKeys.has(f.key) : f.enabled))
+                      .filter((f) => !isRedundantSingleInNarrowScope(f.key))
                       .map((f) => ({ key: f.key, node: inlineRenderers[f.key]?.() || null }))
                       .filter((x) => Boolean(x.node));
 

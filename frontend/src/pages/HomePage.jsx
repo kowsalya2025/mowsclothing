@@ -365,30 +365,53 @@ export default function HomePage() {
                 </>
               )}
 
-              {activeSlide.show_overlay_btn && activeSlide.primary_btn_text && activeSlide.primary_btn_link && (
-                <div
-                  className={`absolute z-10 pointer-events-none flex ${
-                    activeSlide.overlay_btn_position === 'center'
-                      ? 'inset-0 items-center justify-center'
-                      : activeSlide.overlay_btn_position === 'bottom-left'
-                      ? 'bottom-5 left-6 sm:bottom-10 sm:left-12'
-                      : activeSlide.overlay_btn_position === 'bottom-right'
-                      ? 'bottom-5 right-6 sm:bottom-10 sm:right-12'
-                      : 'bottom-6 sm:bottom-11 left-1/2 -translate-x-1/2'
-                  }`}
-                >
-                  <SmartLink
-                    to={activeSlide.primary_btn_link || '/shop'}
+              {activeSlide.show_overlay_btn && activeSlide.primary_btn_text && (
+                typeof activeSlide.btn_x === 'number' && typeof activeSlide.btn_y === 'number' ? (
+                  <div
                     style={{
-                      backgroundColor: activeSlide.primary_btn_bg || '#09226C',
-                      color: activeSlide.primary_btn_text_color || '#FFFFFF',
+                      left: `${Math.max(14, Math.min(86, activeSlide.btn_x))}%`,
+                      top: `${Math.max(16, Math.min(86, activeSlide.btn_y))}%`,
+                      transform: 'translate(-50%, -50%)',
                     }}
-                    className="pointer-events-auto inline-flex items-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce"
+                    className="absolute z-20 pointer-events-none"
                   >
-                    <span>{activeSlide.primary_btn_text}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </SmartLink>
-                </div>
+                    <SmartLink
+                      to={activeSlide.primary_btn_link || '/shop'}
+                      style={{
+                        backgroundColor: activeSlide.primary_btn_bg || '#09226C',
+                        color: activeSlide.primary_btn_text_color || '#FFFFFF',
+                      }}
+                      className="pointer-events-auto inline-flex items-center gap-2 px-5 sm:px-7 py-2 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce whitespace-nowrap"
+                    >
+                      <span>{activeSlide.primary_btn_text}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </SmartLink>
+                  </div>
+                ) : (
+                  <div
+                    className={`absolute z-20 pointer-events-none flex ${
+                      activeSlide.overlay_btn_position === 'center'
+                        ? 'inset-0 items-center justify-center'
+                        : activeSlide.overlay_btn_position === 'bottom-left'
+                        ? 'bottom-5 left-6 sm:bottom-10 sm:left-12'
+                        : activeSlide.overlay_btn_position === 'bottom-right'
+                        ? 'bottom-5 right-6 sm:bottom-10 sm:right-12'
+                        : 'bottom-6 sm:bottom-11 left-1/2 -translate-x-1/2'
+                    }`}
+                  >
+                    <SmartLink
+                      to={activeSlide.primary_btn_link || '/shop'}
+                      style={{
+                        backgroundColor: activeSlide.primary_btn_bg || '#09226C',
+                        color: activeSlide.primary_btn_text_color || '#FFFFFF',
+                      }}
+                      className="pointer-events-auto inline-flex items-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce whitespace-nowrap"
+                    >
+                      <span>{activeSlide.primary_btn_text}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </SmartLink>
+                  </div>
+                )
               )}
             </div>
           </div>
@@ -454,15 +477,6 @@ export default function HomePage() {
                   >
                     <span>{activeSlide.primary_btn_text}</span>
                     <ArrowRight className="w-4 h-4" />
-                  </SmartLink>
-                )}
-
-                {activeSlide.secondary_btn_text && (
-                  <SmartLink
-                    to={activeSlide.secondary_btn_link || '/collections'}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white border-2 border-[#09226C] text-[#09226C] font-bold text-sm hover:bg-[#09226C] hover:text-white mows-btn-bounce"
-                  >
-                    <span>{activeSlide.secondary_btn_text}</span>
                   </SmartLink>
                 )}
               </div>
@@ -906,6 +920,55 @@ export default function HomePage() {
                         }}
                       />
                     </>
+                  )}
+
+                  {activeMidSlide.show_overlay_btn && activeMidSlide.primary_btn_text && (
+                    typeof activeMidSlide.btn_x === 'number' && typeof activeMidSlide.btn_y === 'number' ? (
+                      <div
+                        style={{
+                          left: `${Math.max(14, Math.min(86, activeMidSlide.btn_x))}%`,
+                          top: `${Math.max(16, Math.min(86, activeMidSlide.btn_y))}%`,
+                          transform: 'translate(-50%, -50%)',
+                        }}
+                        className="absolute z-20 pointer-events-none"
+                      >
+                        <SmartLink
+                          to={activeMidSlide.primary_btn_link || '/shop'}
+                          style={{
+                            backgroundColor: activeMidSlide.primary_btn_bg || '#09226C',
+                            color: activeMidSlide.primary_btn_text_color || '#FFFFFF',
+                          }}
+                          className="pointer-events-auto inline-flex items-center gap-2 px-5 sm:px-7 py-2 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce whitespace-nowrap"
+                        >
+                          <span>{activeMidSlide.primary_btn_text}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </SmartLink>
+                      </div>
+                    ) : (
+                      <div
+                        className={`absolute z-20 pointer-events-none flex ${
+                          activeMidSlide.overlay_btn_position === 'center'
+                            ? 'inset-0 items-center justify-center'
+                            : activeMidSlide.overlay_btn_position === 'bottom-left'
+                            ? 'bottom-5 left-6 sm:bottom-10 sm:left-12'
+                            : activeMidSlide.overlay_btn_position === 'bottom-right'
+                            ? 'bottom-5 right-6 sm:bottom-10 sm:right-12'
+                            : 'bottom-6 sm:bottom-11 left-1/2 -translate-x-1/2'
+                        }`}
+                      >
+                        <SmartLink
+                          to={activeMidSlide.primary_btn_link || '/shop'}
+                          style={{
+                            backgroundColor: activeMidSlide.primary_btn_bg || '#09226C',
+                            color: activeMidSlide.primary_btn_text_color || '#FFFFFF',
+                          }}
+                          className="pointer-events-auto inline-flex items-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce whitespace-nowrap"
+                        >
+                          <span>{activeMidSlide.primary_btn_text}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </SmartLink>
+                      </div>
+                    )
                   )}
 
                   {midSlides.length > 1 && (

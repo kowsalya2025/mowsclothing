@@ -27,6 +27,7 @@ import {
   DEFAULT_CUSTOMER_GALLERY,
   DEFAULT_GENDER_OPTIONS,
   DEFAULT_HOMEPAGE_SECTION_ORDER,
+  DEFAULT_SHOP_FILTER_HIERARCHY,
   DEFAULT_SHOP_INLINE_FILTERS,
   DEFAULT_SHOP_THE_LOOK,
   DEFAULT_SUBCATEGORY_SHOWCASE,
@@ -35,6 +36,7 @@ import {
   parseGenderOptions,
   parseJsonList,
   resolveHomepageSectionOrder,
+  resolveShopFilterHierarchy,
   resolveShopInlineFilters,
 } from '../lib/fallbackData';
 
@@ -384,6 +386,237 @@ function OfferProductsPicker({ banner, products, categories, onUpdateBanner }) {
               );
             })}
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BannerDestinationField({ banner, categories, collections, products, onUpdateBanner }) {
+  const cleanBannerUpdate = (patch) => {
+    onUpdateBanner({
+      secondary_btn_text: '',
+      secondary_btn_link: '',
+      ...patch,
+    });
+  };
+  return (
+    <div className="sm:col-span-2 lg:col-span-3 rounded-2xl border border-[#09226C]/15 bg-[#FFFDF8] p-3.5 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span className="text-xs font-extrabold text-[#09226C] block">
+            Where Clicking This Banner Goes (Single Destination Link for Image &amp; Button)
+          </span>
+          <span className="text-[11px] text-[#09226C]/65">
+            Link this banner to a Collection/Style, Category, % Off sale, or specific Offer Products (e.g. Flat 50% picks). Clicking the banner image or its CTA button goes to this same destination.
+          </span>
+        </div>
+      </div>
+
+      <DynamicLinkField
+        label="Banner Destination Link"
+        value={banner.primary_btn_link}
+        categories={categories}
+        collections={collections}
+        onChange={(val) => cleanBannerUpdate({ primary_btn_link: val, offer_product_ids: parseOfferIdsFromLink(val) })}
+      />
+
+      <OfferProductsPicker
+        banner={banner}
+        products={products}
+        categories={categories}
+        onUpdateBanner={(patch) => cleanBannerUpdate(patch)}
+      />
+    </div>
+  );
+}
+
+const BANNER_BTN_THEME_PAIRS = [
+  { label: 'Navy + White', bg: '#09226C', text: '#FFFFFF' },
+  { label: 'Gold + Navy', bg: '#FEB50D', text: '#09226C' },
+  { label: 'Cream + Navy', bg: '#FFFDF8', text: '#09226C' },
+  { label: 'White + Navy', bg: '#FFFFFF', text: '#09226C' },
+];
+
+function BannerButtonStyler({ banner, onUpdateBanner, allowHideToggle = true, showPositionCanvas = true }) {
+  const imageSrc = banner.desktop_image || banner.image || '';
+  const showBtn = allowHideToggle ? Boolean(banner.show_overlay_btn) : true;
+  const legacyPresetPos = {
+    center: { x: 50, y: 50 },
+    'bottom-left': { x: 20, y: 82 },
+    'bottom-right': { x: 80, y: 82 },
+    'bottom-center': { x: 50, y: 82 },
+  };
+  const fallbackXY = legacyPresetPos[banner.overlay_btn_position || 'bottom-center'] || { x: 50, y: 82 };
+  const btnX = typeof banner.btn_x === 'number' ? banner.btn_x : fallbackXY.x;
+  const btnY = typeof banner.btn_y === 'number' ? banner.btn_y : fallbackXY.y;
+  const btnBg = banner.primary_btn_bg || '#09226C';
+  const btnText = banner.primary_btn_text_color || '#FFFFFF';
+
+  const commitXY = (rawX, rawY) => {
+    const x = Math.round(Math.max(12, Math.min(88, rawX)));
+    const y = Math.round(Math.max(14, Math.min(88, rawY)));
+    onUpdateBanner({ btn_x: x, btn_y: y });
+  };
+
+  const handleCanvasPointerDown = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const applyPos = (clientX, clientY) => {
+      if (!rect.width || !rect.height) return;
+      const pctX = ((clientX - rect.left) / rect.width) * 100;
+      const pctY = ((clientY - rect.top) / rect.height) * 100;
+      commitXY(pctX, pctY);
+    };
+    applyPos(e.clientX, e.clientY);
+
+    const onMove = (ev) => applyPos(ev.clientX, ev.clientY);
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  return (
+    <div className="sm:col-span-2 lg:col-span-3 rounded-2xl border border-[#09226C]/15 bg-[#FFF9EB]/55 p-3.5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span className="text-xs font-extrabold text-[#09226C] block">
+            {allowHideToggle
+              ? 'Optional Shop Button on Banner (Single Draggable & Theme-Matched Button)'
+              : 'Banner Call-to-Action Button (Single Theme-Matched Button)'}
+          </span>
+          <span className="text-[11px] text-[#09226C]/65">
+            {allowHideToggle
+              ? 'Enable only if your banner artwork needs a clickable button overlay. Drag the button directly onto the best spot on your banner.'
+              : 'Customize the single primary button label and colours so it blends naturally with your banner & website theme.'}
+          </span>
+        </div>
+        {allowHideToggle && (
+          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[#09226C]/20 bg-white text-xs font-bold text-[#09226C] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showBtn}
+              onChange={(e) =>
+                onUpdateBanner({
+                  show_overlay_btn: e.target.checked,
+                  ...(e.target.checked && typeof banner.btn_x !== 'number' ? { btn_x: btnX, btn_y: btnY } : {}),
+                })
+              }
+              className="accent-[#09226C]"
+            />
+            <span>{showBtn ? 'Button Visible on Banner' : 'Whole Banner Clickable (No Extra Button)'}</span>
+          </label>
+        )}
+      </div>
+
+      {showBtn && (
+        <div className="space-y-3 pt-1">
+          <div className="grid sm:grid-cols-2 gap-3 items-end">
+            <div>
+              <label className="block text-xs font-bold mb-1">Button Text</label>
+              <input
+                value={banner.primary_btn_text ?? 'Shop Now'}
+                onChange={(e) => onUpdateBanner({ primary_btn_text: e.target.value })}
+                placeholder="e.g. Shop Now, Shop 50% Off, Explore Style"
+                className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1">Quick Website Theme Pairs</label>
+              <div className="flex flex-wrap gap-1.5">
+                {BANNER_BTN_THEME_PAIRS.map((pair) => (
+                  <button
+                    key={pair.label}
+                    type="button"
+                    onClick={() => onUpdateBanner({ primary_btn_bg: pair.bg, primary_btn_text_color: pair.text })}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#09226C]/20 bg-white hover:border-[#09226C] text-[11px] font-bold text-[#09226C] cursor-pointer"
+                  >
+                    <span className="w-3 h-3 rounded-full border border-black/15" style={{ backgroundColor: pair.bg }} />
+                    <span>{pair.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3 rounded-xl border border-[#09226C]/12 bg-white p-3">
+            <BackdropColorControl
+              label="Button Background Colour (Match Image or Palette)"
+              value={btnBg}
+              imageSrc={imageSrc}
+              onChange={(hex) => onUpdateBanner({ primary_btn_bg: hex })}
+            />
+            <BackdropColorControl
+              label="Button Text Colour"
+              value={btnText}
+              imageSrc=""
+              onChange={(hex) => onUpdateBanner({ primary_btn_text_color: hex })}
+            />
+          </div>
+
+          {showPositionCanvas && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#09226C]">
+                  Drag &amp; Drop Button Anywhere on Banner ({btnX}% X, {btnY}% Y)
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: 'Bottom Center', x: 50, y: 82 },
+                    { label: 'Bottom Left', x: 20, y: 82 },
+                    { label: 'Bottom Right', x: 80, y: 82 },
+                    { label: 'Center', x: 50, y: 50 },
+                  ].map((snap) => (
+                    <button
+                      key={snap.label}
+                      type="button"
+                      onClick={() => commitXY(snap.x, snap.y)}
+                      className="px-2.5 py-1 rounded-full border border-[#09226C]/20 bg-white hover:bg-[#FFF4D6] text-[10px] font-bold text-[#09226C] cursor-pointer"
+                    >
+                      {snap.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div
+                onPointerDown={handleCanvasPointerDown}
+                style={{ backgroundColor: banner.bg_color || '#FDF7EB' }}
+                className="relative w-full max-w-2xl aspect-[12/5] rounded-2xl border-2 border-dashed border-[#09226C]/30 overflow-hidden select-none cursor-crosshair shadow-inner"
+              >
+                {imageSrc ? (
+                  <img
+                    src={imageSrc}
+                    alt="Banner preview for button placement"
+                    draggable={false}
+                    className={`w-full h-full pointer-events-none ${
+                      banner.fit_mode === 'cover' ? 'object-cover' : 'object-contain'
+                    }`}
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-xs text-[#09226C]/50 font-semibold">
+                    Upload or choose a banner artwork above to position button
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    left: `${btnX}%`,
+                    top: `${btnY}%`,
+                    transform: 'translate(-50%, -50%)',
+                    backgroundColor: btnBg,
+                    color: btnText,
+                  }}
+                  className="absolute px-4 py-1.5 rounded-full text-xs font-bold shadow-lg border border-white/40 cursor-grab active:cursor-grabbing whitespace-nowrap pointer-events-none"
+                >
+                  {(banner.primary_btn_text || 'Shop Now').trim()} →
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -4241,26 +4474,11 @@ export default function AdminPage() {
                       />
                     </div>
 
-                    <DynamicLinkField
-                      label="Primary Button / Banner Click Link"
-                      value={banner.primary_btn_link}
-                      categories={categories}
-                      collections={collections}
-                      onChange={(val) => updateBanner(idx, { primary_btn_link: val })}
-                    />
-
-                    <DynamicLinkField
-                      label="Secondary Button Link (Explore Collections)"
-                      value={banner.secondary_btn_link}
-                      categories={categories}
-                      collections={collections}
-                      onChange={(val) => updateBanner(idx, { secondary_btn_link: val })}
-                    />
-
-                    <OfferProductsPicker
+                    <BannerDestinationField
                       banner={banner}
-                      products={products}
                       categories={categories}
+                      collections={collections}
+                      products={products}
                       onUpdateBanner={(patch) => updateBanner(idx, patch)}
                     />
 
@@ -4277,62 +4495,12 @@ export default function AdminPage() {
                             <option value="cover">Fill Full Width (Edge-to-Edge Cover)</option>
                           </select>
                         </div>
-                        <div>
-                          <label className="block text-xs font-bold mb-1">Floating Shop Button on Banner</label>
-                          <select
-                            value={banner.show_overlay_btn ? '1' : '0'}
-                            onChange={(e) => updateBanner(idx, { show_overlay_btn: e.target.value === '1' })}
-                            className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
-                          >
-                            <option value="0">Banner Already Has Button / Whole Image Clickable</option>
-                            <option value="1">Show Floating Shop Now Button on Banner</option>
-                          </select>
-                        </div>
-                        {banner.show_overlay_btn && (
-                          <>
-                            <div>
-                              <label className="block text-xs font-bold mb-1">Overlay Button Text</label>
-                              <input
-                                value={banner.primary_btn_text || 'Shop Now'}
-                                onChange={(e) => updateBanner(idx, { primary_btn_text: e.target.value })}
-                                className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-xs font-bold mb-1">Overlay Button Position</label>
-                              <select
-                                value={banner.overlay_btn_position || 'bottom-center'}
-                                onChange={(e) => updateBanner(idx, { overlay_btn_position: e.target.value })}
-                                className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs bg-white"
-                              >
-                                <option value="bottom-center">Bottom Center (In-Between)</option>
-                                <option value="center">Exact Center</option>
-                                <option value="bottom-left">Bottom Left</option>
-                                <option value="bottom-right">Bottom Right</option>
-                              </select>
-                            </div>
-                            <div className="grid grid-cols-2 gap-2">
-                              <div>
-                                <label className="block text-xs font-bold mb-1">Btn Colour</label>
-                                <input
-                                  type="color"
-                                  value={banner.primary_btn_bg || '#09226C'}
-                                  onChange={(e) => updateBanner(idx, { primary_btn_bg: e.target.value })}
-                                  className="h-9 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-xs font-bold mb-1">Btn Text</label>
-                                <input
-                                  type="color"
-                                  value={banner.primary_btn_text_color || '#FFFFFF'}
-                                  onChange={(e) => updateBanner(idx, { primary_btn_text_color: e.target.value })}
-                                  className="h-9 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
-                                />
-                              </div>
-                            </div>
-                          </>
-                        )}
+                        <BannerButtonStyler
+                          banner={banner}
+                          onUpdateBanner={(patch) => updateBanner(idx, patch)}
+                          allowHideToggle
+                          showPositionCanvas
+                        />
                       </>
                     ) : (
                       <>
@@ -4363,7 +4531,7 @@ export default function AdminPage() {
                             <option value="0">No — Hide Logo</option>
                           </select>
                         </div>
-                        <div className="sm:col-span-2">
+                        <div className="sm:col-span-2 lg:col-span-3">
                           <label className="block text-xs font-bold mb-1">Supporting Text</label>
                           <input
                             value={banner.subtext || ''}
@@ -4371,43 +4539,12 @@ export default function AdminPage() {
                             className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
                           />
                         </div>
-                        <div>
-                          <label className="block text-xs font-bold mb-1">Primary Button Text</label>
-                          <input
-                            value={banner.primary_btn_text || ''}
-                            onChange={(e) => updateBanner(idx, { primary_btn_text: e.target.value })}
-                            className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold mb-1">Secondary Button Text</label>
-                          <input
-                            value={banner.secondary_btn_text || ''}
-                            onChange={(e) => updateBanner(idx, { secondary_btn_text: e.target.value })}
-                            placeholder="e.g. Explore Collections"
-                            className="w-full rounded-xl border border-[#09226C]/20 px-3 py-2 text-xs"
-                          />
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-xs font-bold mb-1">Btn Colour</label>
-                            <input
-                              type="color"
-                              value={banner.primary_btn_bg || '#09226C'}
-                              onChange={(e) => updateBanner(idx, { primary_btn_bg: e.target.value })}
-                              className="h-9 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-bold mb-1">Btn Text</label>
-                            <input
-                              type="color"
-                              value={banner.primary_btn_text_color || '#FFFFFF'}
-                              onChange={(e) => updateBanner(idx, { primary_btn_text_color: e.target.value })}
-                              className="h-9 w-full rounded-lg border border-[#09226C]/20 cursor-pointer"
-                            />
-                          </div>
-                        </div>
+                        <BannerButtonStyler
+                          banner={banner}
+                          onUpdateBanner={(patch) => updateBanner(idx, patch)}
+                          allowHideToggle={false}
+                          showPositionCanvas={false}
+                        />
                       </>
                     )}
                   </div>
@@ -4668,21 +4805,7 @@ export default function AdminPage() {
                           className="rounded-xl border border-[#09226C]/20 px-2 py-1.5 text-xs bg-white"
                         />
                       </div>
-                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF4D6] border border-[#FEB50D] text-xs font-bold cursor-pointer w-fit">
-                        <Upload className="w-3.5 h-3.5" /> Upload Desktop Artwork
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) =>
-                            handleUploadImage(e.target.files?.[0], 'banners', (url) =>
-                              updateMidBanner(idx, { desktop_image: url, image: url })
-                            )
-                          }
-                        />
-                      </label>
                     </div>
-
                     <div>
                       <label className="block text-xs font-bold mb-1">Banner Image Display Fit</label>
                       <select
@@ -4695,19 +4818,19 @@ export default function AdminPage() {
                       </select>
                     </div>
 
-                    <DynamicLinkField
-                      label="Banner Click Link"
-                      value={mb.primary_btn_link}
+                    <BannerDestinationField
+                      banner={mb}
                       categories={categories}
                       collections={collections}
-                      onChange={(val) => updateMidBanner(idx, { primary_btn_link: val })}
+                      products={products}
+                      onUpdateBanner={(patch) => updateMidBanner(idx, patch)}
                     />
 
-                    <OfferProductsPicker
+                    <BannerButtonStyler
                       banner={mb}
-                      products={products}
-                      categories={categories}
                       onUpdateBanner={(patch) => updateMidBanner(idx, patch)}
+                      allowHideToggle
+                      showPositionCanvas
                     />
                   </div>
                 </div>
@@ -5656,6 +5779,113 @@ export default function AdminPage() {
                     );
                   })}
                 </div>
+
+                {(() => {
+                  const hier = resolveShopFilterHierarchy(settingsForm.shop_filter_hierarchy_json);
+                  const commitHier = (nextHier) => {
+                    setSettingsDirty(true);
+                    setSettingsForm({
+                      ...settingsForm,
+                      shop_filter_hierarchy_json: JSON.stringify(nextHier),
+                    });
+                  };
+                  const toggleScopeKey = (scope, key) => {
+                    const current = new Set(hier[scope] || []);
+                    if (current.has(key)) current.delete(key);
+                    else current.add(key);
+                    commitHier({ ...hier, [scope]: Array.from(current) });
+                  };
+                  const catOptions = DEFAULT_SHOP_INLINE_FILTERS.filter((f) => f.key !== 'category');
+                  const colOptions = DEFAULT_SHOP_INLINE_FILTERS.filter((f) => f.key !== 'style');
+
+                  return (
+                    <div className="mt-2 pt-3 border-t border-[#09226C]/10 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h4 className="font-bold text-xs text-[#09226C]">
+                            Filter Hierarchy Inside Category &amp; Style Pages (Avoid Unnecessary Filters When Narrowed)
+                          </h4>
+                          <p className="text-[11px] text-[#09226C]/65">
+                            <strong>Shop All</strong> shows all enabled filters above. When browsing a specific <strong>Category</strong> (e.g. T-Shirts), show only applicable filters such as Color &amp; Age.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => commitHier(DEFAULT_SHOP_FILTER_HIERARCHY)}
+                          className="px-2.5 py-1 rounded-full border border-[#09226C]/20 bg-white text-[10px] font-bold text-[#09226C] hover:bg-[#FFF9EB] cursor-pointer"
+                        >
+                          Reset Default Hierarchy
+                        </button>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div className="rounded-xl border border-[#09226C]/12 bg-white p-3 space-y-2">
+                          <p className="font-bold text-xs text-[#09226C]">Inside Specific Category (e.g. T-Shirts / Bottoms)</p>
+                          <div className="flex flex-wrap gap-2">
+                            {catOptions.map((opt) => {
+                              const checked = hier.category.includes(opt.key);
+                              return (
+                                <label
+                                  key={opt.key}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer ${
+                                    checked
+                                      ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]'
+                                      : 'border-[#09226C]/15 bg-[#FFFDF8] text-[#09226C]/70'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleScopeKey('category', opt.key)}
+                                    className="accent-[#09226C]"
+                                  />
+                                  <span>{opt.label.replace('Filter By ', '')}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl border border-[#09226C]/12 bg-white p-3 space-y-2">
+                          <p className="font-bold text-xs text-[#09226C]">Inside Style / Collection (e.g. Mini Rebels)</p>
+                          <div className="flex flex-wrap gap-2">
+                            {colOptions.map((opt) => {
+                              const checked = hier.collection.includes(opt.key);
+                              return (
+                                <label
+                                  key={opt.key}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer ${
+                                    checked
+                                      ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]'
+                                      : 'border-[#09226C]/15 bg-[#FFFDF8] text-[#09226C]/70'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleScopeKey('collection', opt.key)}
+                                    className="accent-[#09226C]"
+                                  />
+                                  <span>{opt.label.replace('Filter By ', '')}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-[#09226C] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={hier.auto_hide_single !== false}
+                          onChange={(e) => commitHier({ ...hier, auto_hide_single: e.target.checked })}
+                          className="accent-[#09226C]"
+                        />
+                        <span>Auto-hide secondary filters (Gender / Sleeve / Neck / Style) with only 1 option inside Category or Style pages</span>
+                      </label>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="rounded-2xl border border-[#09226C]/15 bg-white p-4">
