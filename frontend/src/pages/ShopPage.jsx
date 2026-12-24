@@ -408,7 +408,7 @@ export default function ShopPage({ mode = 'all' }) {
     ? activeCollectionObj.description || activeCollectionObj.tagline
     : activeCategoryObj?.tagline || 'Modern Korean-inspired kidswear crafted for everyday comfort (Ages 4–16).';
 
-  const activeAttrCount = [selectedSub, selectedSize, selectedAgeGroup, selectedGender, inStockOnly, selectedColor, selectedFit, selectedSleeve, selectedNeck, minPrice || maxPrice, search].filter(Boolean).length;
+  const activeAttrCount = [selectedSub, selectedSize, selectedAgeGroup, selectedGender, inStockOnly, selectedColor, selectedFit, selectedSleeve, selectedNeck, !collectionParam ? selectedCollection : '', minPrice || maxPrice, search].filter(Boolean).length;
 
   const activeAgeOptions = useMemo(() => {
     const src = facets.age_categories?.length
@@ -512,6 +512,137 @@ export default function ShopPage({ mode = 'all' }) {
               {showAllInlineColors ? 'Show Less' : `+ ${inlineColorOptions.length - 6} More`}
             </button>
           )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderInlineAgeCard = () => {
+    if (!activeAgeOptions.length) return null;
+    const selectedAgeObj = activeAgeOptions.find((a) => a.id === selectedAgeGroup);
+    return (
+      <div className="col-span-full rounded-2xl bg-[#EAF2FA]/75 border border-[#09226C]/20 p-4 sm:p-5 shadow-2xs my-1">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="inline-flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-[#09226C]" />
+            <h3 className="font-nav font-extrabold text-sm sm:text-base text-[#09226C]">
+              Filter By Age
+            </h3>
+            {selectedAgeObj && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
+                {selectedAgeObj.label}
+              </span>
+            )}
+          </div>
+          {selectedAgeGroup && (
+            <button
+              type="button"
+              onClick={() => updateFilter('age_group', '')}
+              className="text-xs font-bold text-[#09226C] underline decoration-[#FEB50D] underline-offset-2 cursor-pointer"
+            >
+              Clear Age
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {activeAgeOptions.map((ag) => {
+            const active = selectedAgeGroup === ag.id;
+            return (
+              <button
+                key={ag.id}
+                type="button"
+                onClick={() => updateFilter('age_group', active ? '' : ag.id)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                  active
+                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
+                    : 'border-[#09226C]/15 bg-white text-[#09226C] hover:border-[#09226C]/45'
+                }`}
+              >
+                <span>{ag.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const renderInlineStyleCard = () => {
+    const fitOptions = facets.fit_types?.length
+      ? facets.fit_types
+      : ['Oversized / Relaxed', 'Relaxed Fit', 'Boxy Fit', 'Smart Relaxed'];
+    const styleCollections = !collectionParam ? collections : [];
+    if (!fitOptions.length && !styleCollections.length) return null;
+    const activeColLabel = styleCollections.find((c) => c.slug === selectedCollection)?.name || '';
+    const hasActiveStyle = Boolean((!collectionParam && selectedCollection) || selectedFit);
+
+    return (
+      <div className="col-span-full rounded-2xl bg-[#FFF4D6]/65 border border-[#FEB50D]/45 p-4 sm:p-5 shadow-2xs my-1">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="inline-flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-[#09226C]" />
+            <h3 className="font-nav font-extrabold text-sm sm:text-base text-[#09226C]">
+              Filter By Styles &amp; Fit
+            </h3>
+            {(activeColLabel || selectedFit) && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
+                {[activeColLabel, selectedFit].filter(Boolean).join(' · ')}
+              </span>
+            )}
+          </div>
+          {hasActiveStyle && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = new URLSearchParams(searchParams);
+                if (!collectionParam) next.delete('collection');
+                next.delete('fit_type');
+                next.delete('page');
+                setSearchParams(next);
+              }}
+              className="text-xs font-bold text-[#09226C] underline decoration-[#FEB50D] underline-offset-2 cursor-pointer"
+            >
+              Clear Style
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {styleCollections.map((col) => {
+            const active = selectedCollection === col.slug;
+            return (
+              <button
+                key={col.slug}
+                type="button"
+                onClick={() => updateFilter('collection', active ? '' : col.slug)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                  active
+                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
+                    : 'border-[#09226C]/15 bg-white text-[#09226C] hover:border-[#09226C]/45'
+                }`}
+              >
+                <span>{col.name}</span>
+              </button>
+            );
+          })}
+          {fitOptions.map((fit) => {
+            const active = selectedFit === fit;
+            return (
+              <button
+                key={fit}
+                type="button"
+                onClick={() => updateFilter('fit_type', active ? '' : fit)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                  active
+                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
+                    : 'border-[#09226C]/15 bg-[#FFF9EB] text-[#09226C] hover:border-[#09226C]/45'
+                }`}
+              >
+                <span>{fit}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
     );
@@ -1048,16 +1179,26 @@ export default function ShopPage({ mode = 'all' }) {
               <>
                 <div className={`grid grid-cols-1 sm:grid-cols-2 ${isScopedCategoryOrStyle ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-3.5 sm:gap-4`}>
                   {(() => {
-                    const splitAt = products.length >= 4 ? 4 : products.length >= 2 ? 2 : products.length;
-                    const firstBatch = products.slice(0, splitAt);
-                    const restBatch = products.slice(splitAt);
+                    const b1End = products.length >= 4 ? 4 : products.length >= 2 ? 2 : products.length;
+                    const batch1 = products.slice(0, b1End);
+                    const batch2 = products.slice(b1End, b1End + 4);
+                    const batch3 = products.slice(b1End + 4, b1End + 8);
+                    const batchRest = products.slice(b1End + 8);
                     return (
                       <>
-                        {firstBatch.map((product) => (
+                        {batch1.map((product) => (
                           <ProductCard key={product.id} product={product} />
                         ))}
                         {renderInlineColorCard()}
-                        {restBatch.map((product) => (
+                        {batch2.map((product) => (
+                          <ProductCard key={product.id} product={product} />
+                        ))}
+                        {renderInlineAgeCard()}
+                        {batch3.map((product) => (
+                          <ProductCard key={product.id} product={product} />
+                        ))}
+                        {renderInlineStyleCard()}
+                        {batchRest.map((product) => (
                           <ProductCard key={product.id} product={product} />
                         ))}
                       </>
