@@ -524,10 +524,10 @@ export default function HomePage() {
       {/* Quick Shop by Age & Gender Chips */}
       {(() => {
         const activeAges = (catalogRules?.age_categories || DEFAULT_AGE_CATEGORIES).filter(
-          (a) => !a.effective_blocked && a.enabled !== false
+          (a) => !a.effective_blocked && a.enabled !== false && Number(a.in_stock_count ?? 1) > 0
         );
         const activeGenders = (catalogRules?.genders || DEFAULT_GENDER_OPTIONS).filter(
-          (g) => !g.effective_blocked && g.enabled !== false
+          (g) => !g.effective_blocked && g.enabled !== false && Number(g.product_count ?? 1) > 0
         );
         if (activeAges.length === 0 && activeGenders.length <= 1) return null;
         return (

@@ -27,6 +27,7 @@ import {
   DEFAULT_CUSTOMER_GALLERY,
   DEFAULT_GENDER_OPTIONS,
   DEFAULT_HOMEPAGE_SECTION_ORDER,
+  DEFAULT_SHOP_INLINE_FILTERS,
   DEFAULT_SHOP_THE_LOOK,
   DEFAULT_SUBCATEGORY_SHOWCASE,
   HOMEPAGE_SECTION_META,
@@ -34,6 +35,7 @@ import {
   parseGenderOptions,
   parseJsonList,
   resolveHomepageSectionOrder,
+  resolveShopInlineFilters,
 } from '../lib/fallbackData';
 
 const UNIFIED_BANNER_HINT = '1920 × 800 px (12:5 wide · auto-fits Desktop & Mobile)';
@@ -5547,6 +5549,103 @@ export default function AdminPage() {
                             type="button"
                             disabled={idx === arr.length - 1}
                             onClick={() => move(1)}
+                            title="Move Down"
+                            className="px-2 py-1 rounded-lg border border-[#09226C]/20 font-bold hover:bg-[#FFF4D6] disabled:opacity-35 cursor-pointer"
+                          >
+                            ↓
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#09226C]/15 bg-[#FFFDF8] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-sm text-[#09226C]">
+                      Shop Page Scrolling Filters (Auto-Populated from Active Product Details)
+                    </h3>
+                    <p className="text-[11px] text-[#09226C]/65">
+                      Choose which mid-scroll filter cards shoppers see inside the Shop grid and arrange their order. Options inside every filter (colours, ages, genders, categories, styles &amp; fits) come strictly from live in-stock product details — zero manual entry needed.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettingsDirty(true);
+                      setSettingsForm({
+                        ...settingsForm,
+                        shop_inline_filters_json: JSON.stringify(
+                          DEFAULT_SHOP_INLINE_FILTERS.map((f) => ({ key: f.key, enabled: f.enabled }))
+                        ),
+                      });
+                    }}
+                    className="px-3 py-1 rounded-full border border-[#09226C]/25 bg-white text-[11px] font-bold text-[#09226C] hover:bg-[#FFF9EB] cursor-pointer"
+                  >
+                    Reset Default Filters
+                  </button>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-2">
+                  {resolveShopInlineFilters(settingsForm.shop_inline_filters_json).map((flt, idx, arr) => {
+                    const commitFilters = (nextList) => {
+                      setSettingsDirty(true);
+                      setSettingsForm({
+                        ...settingsForm,
+                        shop_inline_filters_json: JSON.stringify(
+                          nextList.map((f) => ({ key: f.key, enabled: Boolean(f.enabled) }))
+                        ),
+                      });
+                    };
+                    const moveFilter = (dir) => {
+                      const target = idx + dir;
+                      if (target < 0 || target >= arr.length) return;
+                      const next = [...arr];
+                      [next[idx], next[target]] = [next[target], next[idx]];
+                      commitFilters(next);
+                    };
+                    return (
+                      <div
+                        key={flt.key}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition ${
+                          flt.enabled
+                            ? 'border-[#09226C]/20 bg-white'
+                            : 'border-[#09226C]/10 bg-[#FFF9EB]/50 opacity-75'
+                        }`}
+                      >
+                        <label className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1">
+                          <input
+                            type="checkbox"
+                            checked={flt.enabled}
+                            onChange={(e) => {
+                              const next = arr.map((item, i) =>
+                                i === idx ? { ...item, enabled: e.target.checked } : item
+                              );
+                              commitFilters(next);
+                            }}
+                            className="accent-[#09226C] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#09226C] truncate">{flt.label}</p>
+                            <p className="text-[10px] text-[#09226C]/60 truncate">{flt.desc}</p>
+                          </div>
+                        </label>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveFilter(-1)}
+                            title="Move Up"
+                            className="px-2 py-1 rounded-lg border border-[#09226C]/20 font-bold hover:bg-[#FFF4D6] disabled:opacity-35 cursor-pointer"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === arr.length - 1}
+                            onClick={() => moveFilter(1)}
                             title="Move Down"
                             className="px-2 py-1 rounded-lg border border-[#09226C]/20 font-bold hover:bg-[#FFF4D6] disabled:opacity-35 cursor-pointer"
                           >

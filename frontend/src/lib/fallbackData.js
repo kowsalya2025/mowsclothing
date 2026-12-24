@@ -78,8 +78,8 @@ export const DEFAULT_AGE_CATEGORIES = [
 
 export const DEFAULT_GENDER_OPTIONS = [
   { id: 'boys', label: 'Boys', enabled: true },
-  { id: 'girls', label: 'Girls', enabled: false },
-  { id: 'unisex', label: 'Unisex', enabled: false },
+  { id: 'girls', label: 'Girls', enabled: true },
+  { id: 'unisex', label: 'Unisex', enabled: true },
 ];
 
 export function parseAgeCategories(raw) {
@@ -470,3 +470,49 @@ export const FALLBACK_PRODUCTS = [
     ],
   },
 ];
+
+export const DEFAULT_SHOP_INLINE_FILTERS = [
+  { key: 'color', label: 'Filter By Color', desc: 'In-stock variant colours from active product details', enabled: true },
+  { key: 'age', label: 'Filter By Age', desc: 'Age groups matching available in-stock sizes', enabled: true },
+  { key: 'gender', label: 'Filter By Gender', desc: 'Active genders with available products (Boys / Girls)', enabled: true },
+  { key: 'style', label: 'Filter By Styles & Fit', desc: 'Active vibe collections & garment fits in catalog', enabled: true },
+  { key: 'category', label: 'Filter By Category', desc: 'Product categories available in the current view', enabled: false },
+  { key: 'sleeve', label: 'Filter By Sleeve Type', desc: 'Sleeve styles derived from active product details', enabled: false },
+  { key: 'neck', label: 'Filter By Neck Style', desc: 'Neck & waist styles derived from active product details', enabled: false },
+];
+
+export function resolveShopInlineFilters(rawJson) {
+  let saved = null;
+  if (Array.isArray(rawJson)) {
+    saved = rawJson;
+  } else if (typeof rawJson === 'string' && rawJson.trim()) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed)) saved = parsed;
+    } catch {}
+  }
+
+  const byKey = new Map(DEFAULT_SHOP_INLINE_FILTERS.map((f) => [f.key, { ...f }]));
+  if (!saved || saved.length === 0) {
+    return DEFAULT_SHOP_INLINE_FILTERS.map((f) => ({ ...f }));
+  }
+
+  const out = [];
+  const seen = new Set();
+  for (const item of saved) {
+    const k = typeof item === 'string' ? item : item?.key;
+    const base = byKey.get(k);
+    if (!base || seen.has(k)) continue;
+    seen.add(k);
+    out.push({
+      ...base,
+      enabled: typeof item === 'object' && item !== null && 'enabled' in item ? Boolean(item.enabled) : base.enabled,
+    });
+  }
+  for (const base of DEFAULT_SHOP_INLINE_FILTERS) {
+    if (!seen.has(base.key)) {
+      out.push({ ...base });
+    }
+  }
+  return out;
+}

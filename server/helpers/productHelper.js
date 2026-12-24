@@ -10,8 +10,8 @@ const DEFAULT_AGE_CATEGORIES = [
 
 const DEFAULT_GENDER_OPTIONS = [
   { id: 'boys', label: 'Boys', enabled: true },
-  { id: 'girls', label: 'Girls', enabled: false },
-  { id: 'unisex', label: 'Unisex', enabled: false },
+  { id: 'girls', label: 'Girls', enabled: true },
+  { id: 'unisex', label: 'Unisex', enabled: true },
 ];
 
 function normSizeKey(val = '') {

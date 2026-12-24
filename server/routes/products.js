@@ -118,49 +118,175 @@ router.get('/products', async (req, res) => {
       .map((p) => hydrateProduct(p, colMap, catalogRules))
       .filter((p) => !catalogRules.blockedGendersSet.has(String(p.gender || 'Boys').toLowerCase()));
 
-    // Collect global catalog facets (normalized & deduplicated against free-text variations)
+    const matchesCollectionSlug = (p, slug) => {
+      if (!slug) return true;
+      return (p.collection_slug || '') === slug;
+    };
+
+    const matchesCatQuery = (p, catRaw) => {
+      if (!catRaw) return true;
+      const catL = normalizeCategoryLabel(catRaw).toLowerCase();
+      const pc = normalizeCategoryLabel(p.category || '').toLowerCase();
+      if (catL === 't-shirts' || catL === 'tshirts') return pc.includes('t-shirt') || pc === catL;
+      if (catL === 'bottoms') return ['cargo pants', 'joggers', 'shorts', 'relaxed pants'].includes(pc) || pc === catL;
+      if (catL.includes('hoodie') || catL.includes('sweatshirt')) return pc.includes('hoodie') || pc.includes('sweatshirt') || pc === catL;
+      if (catL.includes('co-ord') || catL.includes('coord') || catL.includes('co-ordinated')) return pc.includes('co-ord') || pc.includes('coord') || pc.includes('set');
+      return pc === catL;
+    };
+
+    const matchesGenderQuery = (p, genderRaw) => {
+      if (!genderRaw) return true;
+      const g = cleanString(genderRaw, 60).toLowerCase();
+      if (!g) return true;
+      if (catalogRules.blockedGendersSet.has(g)) return false;
+      const pg = String(p.gender || 'Boys').toLowerCase();
+      if (g === 'boys' || g === 'girls') return pg === g || pg === 'unisex';
+      return pg === g;
+    };
+
+    const colSlug = cleanString(req.query.collection || '', 100);
+    const cat = cleanString(req.query.category || '', 100);
+    const genderQuery = cleanString(req.query.gender || '', 60);
+
+    // Base availability pool: active products with in-stock variants (respecting top-level merchandising scopes)
+    let availableContextPool = hydratedAll.filter((p) => Number(p.total_stock || 0) > 0);
+    if (req.query.offer_ids) {
+      const idSet = new Set(
+        String(req.query.offer_ids)
+          .split(',')
+          .map((n) => Number(n.trim()))
+          .filter((n) => n > 0)
+      );
+      availableContextPool = availableContextPool.filter((p) => idSet.has(Number(p.id)));
+    }
+    if (req.query.on_sale === '1') {
+      availableContextPool = availableContextPool.filter((p) => p.compare_at_price && p.compare_at_price > p.price);
+    }
+    if (req.query.new_arrivals === '1') {
+      availableContextPool = availableContextPool.filter((p) => Number(p.is_new_arrival) === 1);
+    }
+    if (req.query.best_sellers === '1') {
+      availableContextPool = availableContextPool.filter((p) => Number(p.is_best_seller) === 1 || Number(p.is_featured) === 1);
+    }
+
+    // Cross-scoped pools so selecting Gender (e.g. Girls) narrows Categories/Styles/Ages/Colors strictly to Girls availability,
+    // while keeping sibling Genders / Categories / Collections selectable cleanly
+    const genderPool = genderQuery
+      ? availableContextPool.filter((p) => matchesGenderQuery(p, genderQuery))
+      : availableContextPool;
+    const catAndGenderPool = cat ? genderPool.filter((p) => matchesCatQuery(p, cat)) : genderPool;
+    const colAndGenderPool = colSlug ? genderPool.filter((p) => matchesCollectionSlug(p, colSlug)) : genderPool;
+    const fullFacetPool = catAndGenderPool.filter((p) => matchesCollectionSlug(p, colSlug));
+    const beforeGenderPool = availableContextPool
+      .filter((p) => matchesCatQuery(p, cat))
+      .filter((p) => matchesCollectionSlug(p, colSlug));
+
+    // Derive categories available in current gender + collection scope
     const catMap = new Map();
+    for (const p of colAndGenderPool) {
+      addDeduped(catMap, p.category, normalizeCategoryLabel);
+    }
+
+    // Derive styles/collections available in current gender + category scope
+    const colFacetMap = new Map();
+    for (const p of catAndGenderPool) {
+      const cId = Number(p.collection_id || 0);
+      const colObj = colMap.get(cId);
+      const cSlug = String(p.collection_slug || colObj?.slug || '').trim();
+      const cName = String(p.collection_name || colObj?.name || '').trim();
+      if (!cSlug || !cName) continue;
+      if (colObj && Number(colObj.is_active) === 0) continue;
+      const existing = colFacetMap.get(cSlug);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        colFacetMap.set(cSlug, {
+          id: cId || null,
+          slug: cSlug,
+          name: cName,
+          display_order: Number(colObj?.display_order || 999),
+          count: 1,
+        });
+      }
+    }
+
+    // Collect attribute facets strictly from in-stock variants & products in fullFacetPool
     const sizeMap = new Map();
     const colorMap = new Map();
     const fitMap = new Map();
     const sleeveMap = new Map();
     const neckMap = new Map();
 
-    for (const p of hydratedAll) {
-      addDeduped(catMap, p.category, normalizeCategoryLabel);
+    for (const p of fullFacetPool) {
       addDeduped(fitMap, p.fit_type, (v) => cleanString(v, 80).replace(/\s+/g, ' '));
       addDeduped(sleeveMap, p.sleeve_type, (v) => cleanString(v, 80).replace(/\s+/g, ' '));
       addDeduped(neckMap, p.neck_style, (v) => cleanString(v, 80).replace(/\s+/g, ' '));
-      for (const sz of p.sizes || []) {
-        const cleanSz = normalizeSizeLabel(sz);
-        if (cleanSz && !sizeMap.has(cleanSz.toLowerCase())) sizeMap.set(cleanSz.toLowerCase(), cleanSz);
-      }
-      for (const c of p.colors || []) {
-        for (const token of splitColorTokens(c.name)) {
-          const cKey = token.toLowerCase();
-          if (cKey && !colorMap.has(cKey)) colorMap.set(cKey, { name: token, hex: c.hex });
+      const vars = Array.isArray(p.variants) ? p.variants : [];
+      if (vars.length > 0) {
+        for (const v of vars) {
+          if (v.is_blocked || v.is_age_blocked || Number(v.stock_qty || 0) <= 0) continue;
+          const cleanSz = normalizeSizeLabel(v.size || '');
+          if (cleanSz && !sizeMap.has(cleanSz.toLowerCase())) sizeMap.set(cleanSz.toLowerCase(), cleanSz);
+          for (const token of splitColorTokens(v.color_name || '')) {
+            const cKey = token.toLowerCase();
+            if (cKey && !colorMap.has(cKey)) {
+              colorMap.set(cKey, { name: token, hex: v.color_hex || '#09226C' });
+            }
+          }
+        }
+      } else {
+        for (const sz of p.sizes || []) {
+          const cleanSz = normalizeSizeLabel(sz);
+          if (cleanSz && !sizeMap.has(cleanSz.toLowerCase())) sizeMap.set(cleanSz.toLowerCase(), cleanSz);
+        }
+        for (const c of p.colors || []) {
+          for (const token of splitColorTokens(c.name)) {
+            const cKey = token.toLowerCase();
+            if (cKey && !colorMap.has(cKey)) colorMap.set(cKey, { name: token, hex: c.hex });
+          }
         }
       }
     }
 
+    // Gender facets derived strictly from available matching products
+    const availableGenders = catalogRules.genders
+      .filter((g) => !g.effective_blocked && g.enabled !== false)
+      .map((g) => {
+        const count = beforeGenderPool.filter((p) => matchesGenderQuery(p, g.label)).length;
+        return { ...g, product_count: count };
+      })
+      .filter((g) => g.product_count > 0);
+
+    // Age group facets derived strictly from in-stock sizes inside fullFacetPool
+    const availableAgeCategories = catalogRules.age_categories
+      .filter((a) => !a.effective_blocked && a.enabled !== false)
+      .map((a) => {
+        const targetSizes = (a.sizes || FALLBACK_AGE_GROUP_SIZES[a.id] || []).map((s) =>
+          String(s).toUpperCase().replace(/\s+/g, '')
+        );
+        const count = targetSizes.length
+          ? fullFacetPool.filter((p) =>
+              (p.variants || []).some(
+                (v) =>
+                  !v.is_blocked &&
+                  !v.is_age_blocked &&
+                  Number(v.stock_qty || 0) > 0 &&
+                  targetSizes.includes(String(v.size || '').toUpperCase().replace(/\s+/g, ''))
+              )
+            ).length
+          : 0;
+        return { ...a, in_stock_count: count };
+      })
+      .filter((a) => a.in_stock_count > 0);
+
     let items = [...hydratedAll];
 
-    const colSlug = cleanString(req.query.collection || '', 100);
     if (colSlug) {
-      items = items.filter((p) => (p.collection_slug || '') === colSlug);
+      items = items.filter((p) => matchesCollectionSlug(p, colSlug));
     }
 
-    const cat = cleanString(req.query.category || '', 100);
     if (cat) {
-      const catL = normalizeCategoryLabel(cat).toLowerCase();
-      items = items.filter((p) => {
-        const pc = normalizeCategoryLabel(p.category || '').toLowerCase();
-        if (catL === 't-shirts' || catL === 'tshirts') return pc.includes('t-shirt') || pc === catL;
-        if (catL === 'bottoms') return ['cargo pants', 'joggers', 'shorts', 'relaxed pants'].includes(pc) || pc === catL;
-        if (catL.includes('hoodie') || catL.includes('sweatshirt')) return pc.includes('hoodie') || pc.includes('sweatshirt') || pc === catL;
-        if (catL.includes('co-ord') || catL.includes('coord') || catL.includes('co-ordinated')) return pc.includes('co-ord') || pc.includes('coord') || pc.includes('set');
-        return pc === catL;
-      });
+      items = items.filter((p) => matchesCatQuery(p, cat));
     }
 
     if (req.query.offer_ids) {
@@ -327,6 +453,7 @@ router.get('/products', async (req, res) => {
       },
       facets: {
         categories: Array.from(catMap.values()).sort(),
+        collections: Array.from(colFacetMap.values()).sort((a, b) => a.display_order - b.display_order || a.name.localeCompare(b.name)),
         sizes: Array.from(sizeMap.values()).sort((a, b) => {
           const ia = SIZE_ORDER.indexOf(a.toUpperCase());
           const ib = SIZE_ORDER.indexOf(b.toUpperCase());
@@ -339,8 +466,8 @@ router.get('/products', async (req, res) => {
         fit_types: Array.from(fitMap.values()).sort(),
         sleeve_types: Array.from(sleeveMap.values()).sort(),
         neck_styles: Array.from(neckMap.values()).sort(),
-        genders: catalogRules.genders.filter((g) => !g.effective_blocked),
-        age_categories: catalogRules.age_categories.filter((a) => !a.effective_blocked),
+        genders: availableGenders,
+        age_categories: availableAgeCategories,
       },
     });
   } catch (err) {

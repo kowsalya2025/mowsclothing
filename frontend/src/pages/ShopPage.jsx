@@ -6,6 +6,7 @@ import {
   DEFAULT_AGE_CATEGORIES,
   DEFAULT_CUSTOMER_GALLERY,
   DEFAULT_GENDER_OPTIONS,
+  DEFAULT_SHOP_INLINE_FILTERS,
   DEFAULT_SHOP_THE_LOOK,
   DEFAULT_SUBCATEGORY_SHOWCASE,
   extractActiveBannerItems,
@@ -13,6 +14,7 @@ import {
   FALLBACK_PRODUCTS,
   normalizeCategorySlug,
   parseJsonList,
+  resolveShopInlineFilters,
 } from '../lib/fallbackData';
 import { useStore } from '../context/StoreContext';
 import ProductCard from '../components/ProductCard';
@@ -44,6 +46,7 @@ export default function ShopPage({ mode = 'all' }) {
   const [products, setProducts] = useState([]);
   const [facets, setFacets] = useState({
     categories: [],
+    collections: [],
     sizes: [],
     colors: [],
     fit_types: [],
@@ -153,6 +156,7 @@ export default function ShopPage({ mode = 'all' }) {
         setProducts(data.items || []);
         setFacets({
           categories: data.facets?.categories || [],
+          collections: data.facets?.collections || [],
           sizes: data.facets?.sizes || [],
           colors: data.facets?.colors || [],
           fit_types: data.facets?.fit_types || [],
@@ -411,38 +415,21 @@ export default function ShopPage({ mode = 'all' }) {
   const activeAttrCount = [selectedSub, selectedSize, selectedAgeGroup, selectedGender, inStockOnly, selectedColor, selectedFit, selectedSleeve, selectedNeck, !collectionParam ? selectedCollection : '', minPrice || maxPrice, search].filter(Boolean).length;
 
   const activeAgeOptions = useMemo(() => {
-    const src = facets.age_categories?.length
-      ? facets.age_categories
-      : catalogRules?.age_categories || DEFAULT_AGE_CATEGORIES;
-    return src.filter((a) => !a.effective_blocked && a.enabled !== false);
-  }, [facets.age_categories, catalogRules]);
+    const src = Array.isArray(facets.age_categories) ? facets.age_categories : [];
+    return src.filter((a) => !a.effective_blocked && a.enabled !== false && Number(a.in_stock_count ?? 1) > 0);
+  }, [facets.age_categories]);
 
   const activeGenderOptions = useMemo(() => {
-    const src = facets.genders?.length
-      ? facets.genders
-      : catalogRules?.genders || DEFAULT_GENDER_OPTIONS;
-    return src.filter((g) => !g.effective_blocked && g.enabled !== false);
-  }, [facets.genders, catalogRules]);
+    const src = Array.isArray(facets.genders) ? facets.genders : [];
+    return src.filter((g) => !g.effective_blocked && g.enabled !== false && Number(g.product_count ?? 1) > 0);
+  }, [facets.genders]);
 
   const currentPriceKey = `${minPrice}|${maxPrice}`;
 
   const inlineColorOptions = useMemo(() => {
-    if (facets.colors?.length) return facets.colors;
-    const seen = new Map();
-    products.forEach((p) => {
-      (p.colors || []).forEach((c) => {
-        if (c?.name && !seen.has(c.name)) seen.set(c.name, c);
-      });
-    });
-    if (seen.size > 0) return Array.from(seen.values());
-    return [
-      { name: 'Royal Navy', hex: '#09226C' },
-      { name: 'Warm Cream', hex: '#FFF4D6' },
-      { name: 'Mustard Yellow', hex: '#FEB50D' },
-      { name: 'Olive', hex: '#556B2F' },
-      { name: 'Black', hex: '#1F2937' },
-    ];
-  }, [facets.colors, products]);
+    if (Array.isArray(facets.colors) && facets.colors.length) return facets.colors;
+    return [];
+  }, [facets.colors]);
 
   const sortLabelMap = {
     newest: 'Newest',
@@ -569,10 +556,10 @@ export default function ShopPage({ mode = 'all' }) {
   };
 
   const renderInlineStyleCard = () => {
-    const fitOptions = facets.fit_types?.length
-      ? facets.fit_types
-      : ['Oversized / Relaxed', 'Relaxed Fit', 'Boxy Fit', 'Smart Relaxed'];
-    const styleCollections = !collectionParam ? collections : [];
+    const fitOptions = Array.isArray(facets.fit_types) ? facets.fit_types : [];
+    const styleCollections = !collectionParam
+      ? (Array.isArray(facets.collections) && facets.collections.length ? facets.collections : [])
+      : [];
     if (!fitOptions.length && !styleCollections.length) return null;
     const activeColLabel = styleCollections.find((c) => c.slug === selectedCollection)?.name || '';
     const hasActiveStyle = Boolean((!collectionParam && selectedCollection) || selectedFit);
@@ -648,6 +635,211 @@ export default function ShopPage({ mode = 'all' }) {
     );
   };
 
+  const renderInlineGenderCard = () => {
+    if (!activeGenderOptions.length && !selectedGender) return null;
+    return (
+      <div key="inline-gender" className="col-span-full rounded-2xl bg-[#FFFDF8] border border-[#09226C]/15 p-4 sm:p-5 shadow-2xs my-1">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="inline-flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-[#09226C]" />
+            <h3 className="font-nav font-extrabold text-sm sm:text-base text-[#09226C]">
+              Filter By Gender
+            </h3>
+            {selectedGender && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
+                {selectedGender}
+              </span>
+            )}
+          </div>
+          {selectedGender && (
+            <button
+              type="button"
+              onClick={() => updateFilter('gender', '')}
+              className="text-xs font-bold text-[#09226C] underline decoration-[#FEB50D] underline-offset-2 cursor-pointer"
+            >
+              Clear Gender
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {activeGenderOptions.map((g) => {
+            const active = selectedGender.toLowerCase() === String(g.label || '').toLowerCase();
+            return (
+              <button
+                key={g.id || g.label}
+                type="button"
+                onClick={() => updateFilter('gender', active ? '' : g.label)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                  active
+                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
+                    : 'border-[#09226C]/15 bg-[#FFF9EB] text-[#09226C] hover:border-[#09226C]/45'
+                }`}
+              >
+                <span>{g.label}</span>
+                {typeof g.product_count === 'number' && g.product_count > 0 && (
+                  <span className={`text-[10px] ${active ? 'text-[#FEB50D]' : 'text-[#09226C]/55'}`}>
+                    ({g.product_count})
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const renderInlineCategoryCard = () => {
+    const catList = Array.isArray(facets.categories) ? facets.categories : [];
+    if (!catList.length && !selectedCategory) return null;
+    return (
+      <div key="inline-category" className="col-span-full rounded-2xl bg-[#FFFDF8] border border-[#09226C]/15 p-4 sm:p-5 shadow-2xs my-1">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="inline-flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-[#09226C]" />
+            <h3 className="font-nav font-extrabold text-sm sm:text-base text-[#09226C]">
+              Filter By Category
+            </h3>
+            {selectedCategory && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
+                {selectedCategory}
+              </span>
+            )}
+          </div>
+          {selectedCategory && (
+            <button
+              type="button"
+              onClick={() => updateFilter('category', '')}
+              className="text-xs font-bold text-[#09226C] underline decoration-[#FEB50D] underline-offset-2 cursor-pointer"
+            >
+              Clear Category
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {catList.map((cat) => {
+            const active = selectedCategory.toLowerCase() === cat.toLowerCase();
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => updateFilter('category', active ? '' : cat)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                  active
+                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
+                    : 'border-[#09226C]/15 bg-[#FFF9EB] text-[#09226C] hover:border-[#09226C]/45'
+                }`}
+              >
+                <span>{cat}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const renderInlineSleeveCard = () => {
+    const list = Array.isArray(facets.sleeve_types) ? facets.sleeve_types : [];
+    if (!list.length && !selectedSleeve) return null;
+    return (
+      <div key="inline-sleeve" className="col-span-full rounded-2xl bg-[#FFFDF8] border border-[#09226C]/15 p-4 sm:p-5 shadow-2xs my-1">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="inline-flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-[#09226C]" />
+            <h3 className="font-nav font-extrabold text-sm sm:text-base text-[#09226C]">
+              Filter By Sleeve Type
+            </h3>
+            {selectedSleeve && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
+                {selectedSleeve}
+              </span>
+            )}
+          </div>
+          {selectedSleeve && (
+            <button
+              type="button"
+              onClick={() => updateFilter('sleeve_type', '')}
+              className="text-xs font-bold text-[#09226C] underline decoration-[#FEB50D] underline-offset-2 cursor-pointer"
+            >
+              Clear Sleeve
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {list.map((sl) => {
+            const active = selectedSleeve === sl;
+            return (
+              <button
+                key={sl}
+                type="button"
+                onClick={() => updateFilter('sleeve_type', active ? '' : sl)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                  active
+                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
+                    : 'border-[#09226C]/15 bg-[#FFF9EB] text-[#09226C] hover:border-[#09226C]/45'
+                }`}
+              >
+                <span>{sl}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const renderInlineNeckCard = () => {
+    const list = Array.isArray(facets.neck_styles) ? facets.neck_styles : [];
+    if (!list.length && !selectedNeck) return null;
+    return (
+      <div key="inline-neck" className="col-span-full rounded-2xl bg-[#FFFDF8] border border-[#09226C]/15 p-4 sm:p-5 shadow-2xs my-1">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="inline-flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-[#09226C]" />
+            <h3 className="font-nav font-extrabold text-sm sm:text-base text-[#09226C]">
+              Filter By Neck Style
+            </h3>
+            {selectedNeck && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#09226C] text-white text-[10px] font-bold">
+                {selectedNeck}
+              </span>
+            )}
+          </div>
+          {selectedNeck && (
+            <button
+              type="button"
+              onClick={() => updateFilter('neck_style', '')}
+              className="text-xs font-bold text-[#09226C] underline decoration-[#FEB50D] underline-offset-2 cursor-pointer"
+            >
+              Clear Neck
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {list.map((nk) => {
+            const active = selectedNeck === nk;
+            return (
+              <button
+                key={nk}
+                type="button"
+                onClick={() => updateFilter('neck_style', active ? '' : nk)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                  active
+                    ? 'border-[#09226C] bg-[#09226C] text-white shadow-xs'
+                    : 'border-[#09226C]/15 bg-[#FFF9EB] text-[#09226C] hover:border-[#09226C]/45'
+                }`}
+              >
+                <span>{nk}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   const SidebarAllCategories = ({ showCategoryFilter = true } = {}) => (
     <div className="space-y-6">
       {showCategoryFilter && (
@@ -665,10 +857,7 @@ export default function ShopPage({ mode = 'all' }) {
           >
             All Categories
           </button>
-          {(facets.categories.length
-            ? facets.categories
-            : ['Oversized T-Shirts', 'Graphic T-Shirts', 'Cargo Pants', 'Shorts', 'Co-ords & Sets', 'Hoodies & Sweatshirts']
-          ).map((cat) => (
+          {facets.categories.map((cat) => (
             <button
               key={cat}
               type="button"
@@ -689,7 +878,7 @@ export default function ShopPage({ mode = 'all' }) {
           Size (Age)
         </h3>
         <div className="flex flex-wrap gap-2">
-          {(facets.sizes.length ? facets.sizes : ['4-5Y', '6-7Y', '8-9Y', '10-11Y', '12-13Y', '14-15Y']).map((sz) => (
+          {facets.sizes.map((sz) => (
             <button
               key={sz}
               type="button"
@@ -969,52 +1158,58 @@ export default function ShopPage({ mode = 'all' }) {
           )}
 
           {/* Fit / Style Filter */}
-          <select
-            value={selectedFit}
-            onChange={(e) => updateFilter('fit_type', e.target.value)}
-            aria-label="Filter by Fit or Style"
-            className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
-              selectedFit ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
-            }`}
-          >
-            <option value="">Style / Fit: All</option>
-            {(facets.fit_types.length ? facets.fit_types : ['Oversized / Relaxed', 'Relaxed Fit', 'Boxy Fit', 'Smart Relaxed']).map((f) => (
-              <option key={f} value={f}>{f}</option>
-            ))}
-          </select>
+          {facets.fit_types.length > 0 && (
+            <select
+              value={selectedFit}
+              onChange={(e) => updateFilter('fit_type', e.target.value)}
+              aria-label="Filter by Fit or Style"
+              className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
+                selectedFit ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
+              }`}
+            >
+              <option value="">Style / Fit: All</option>
+              {facets.fit_types.map((f) => (
+                <option key={f} value={f}>{f}</option>
+              ))}
+            </select>
+          )}
 
           {/* Colour Filter */}
-          <select
-            value={selectedColor}
-            onChange={(e) => updateFilter('color', e.target.value)}
-            aria-label="Filter by Colour"
-            className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
-              selectedColor ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
-            }`}
-          >
-            <option value="">Colour: All</option>
-            {facets.colors.map((c) => (
-              <option key={c.name} value={c.name}>{c.name}</option>
-            ))}
-          </select>
+          {facets.colors.length > 0 && (
+            <select
+              value={selectedColor}
+              onChange={(e) => updateFilter('color', e.target.value)}
+              aria-label="Filter by Colour"
+              className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
+                selectedColor ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
+              }`}
+            >
+              <option value="">Colour: All</option>
+              {facets.colors.map((c) => (
+                <option key={c.name} value={c.name}>{c.name}</option>
+              ))}
+            </select>
+          )}
 
           {/* Age Group Filter (Admin-controlled & stock-aware) */}
-          <select
-            value={selectedAgeGroup}
-            onChange={(e) => updateFilter('age_group', e.target.value)}
-            aria-label="Filter by Age Group"
-            className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
-              selectedAgeGroup ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
-            }`}
-          >
-            <option value="">Age: All</option>
-            {activeAgeOptions.map((ag) => (
-              <option key={ag.id} value={ag.id}>{ag.label}</option>
-            ))}
-          </select>
+          {activeAgeOptions.length > 0 && (
+            <select
+              value={selectedAgeGroup}
+              onChange={(e) => updateFilter('age_group', e.target.value)}
+              aria-label="Filter by Age Group"
+              className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
+                selectedAgeGroup ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
+              }`}
+            >
+              <option value="">Age: All</option>
+              {activeAgeOptions.map((ag) => (
+                <option key={ag.id} value={ag.id}>{ag.label}</option>
+              ))}
+            </select>
+          )}
 
-          {/* Gender Filter (shown when multiple genders are enabled or selected) */}
-          {(activeGenderOptions.length > 1 || selectedGender) && (
+          {/* Gender Filter (shown whenever enabled genders with available products exist) */}
+          {(activeGenderOptions.length > 0 || selectedGender) && (
             <select
               value={selectedGender}
               onChange={(e) => updateFilter('gender', e.target.value)}
@@ -1042,34 +1237,38 @@ export default function ShopPage({ mode = 'all' }) {
           </button>
 
           {/* Size Filter */}
-          <select
-            value={selectedSize}
-            onChange={(e) => updateFilter('size', e.target.value)}
-            aria-label="Filter by Size"
-            className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
-              selectedSize ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
-            }`}
-          >
-            <option value="">Size: All Ages</option>
-            {(facets.sizes.length ? facets.sizes : ['4-5Y', '6-7Y', '8-9Y', '10-11Y', '12-13Y', '14-15Y', '15-16Y']).map((sz) => (
-              <option key={sz} value={sz}>{sz}</option>
-            ))}
-          </select>
+          {facets.sizes.length > 0 && (
+            <select
+              value={selectedSize}
+              onChange={(e) => updateFilter('size', e.target.value)}
+              aria-label="Filter by Size"
+              className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
+                selectedSize ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
+              }`}
+            >
+              <option value="">Size: All Ages</option>
+              {facets.sizes.map((sz) => (
+                <option key={sz} value={sz}>{sz}</option>
+              ))}
+            </select>
+          )}
 
           {/* Sleeve / Length Filter */}
-          <select
-            value={selectedSleeve}
-            onChange={(e) => updateFilter('sleeve_type', e.target.value)}
-            aria-label="Filter by Sleeve"
-            className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
-              selectedSleeve ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
-            }`}
-          >
-            <option value="">Sleeve / Length: All</option>
-            {facets.sleeve_types.map((sl) => (
-              <option key={sl} value={sl}>{sl}</option>
-            ))}
-          </select>
+          {facets.sleeve_types.length > 0 && (
+            <select
+              value={selectedSleeve}
+              onChange={(e) => updateFilter('sleeve_type', e.target.value)}
+              aria-label="Filter by Sleeve"
+              className={`px-3.5 py-1.5 rounded-full border text-xs font-semibold shrink-0 cursor-pointer ${
+                selectedSleeve ? 'border-[#09226C] bg-[#FFF4D6] text-[#09226C]' : 'border-[#09226C]/20 bg-white text-[#09226C]'
+              }`}
+            >
+              <option value="">Sleeve / Length: All</option>
+              {facets.sleeve_types.map((sl) => (
+                <option key={sl} value={sl}>{sl}</option>
+              ))}
+            </select>
+          )}
 
           {/* Neck / Waist Filter */}
           {facets.neck_styles.length > 0 && (
@@ -1179,30 +1378,53 @@ export default function ShopPage({ mode = 'all' }) {
               <>
                 <div className={`grid grid-cols-1 sm:grid-cols-2 ${isScopedCategoryOrStyle ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-3.5 sm:gap-4`}>
                   {(() => {
-                    const b1End = products.length >= 4 ? 4 : products.length >= 2 ? 2 : products.length;
-                    const batch1 = products.slice(0, b1End);
-                    const batch2 = products.slice(b1End, b1End + 4);
-                    const batch3 = products.slice(b1End + 4, b1End + 8);
-                    const batchRest = products.slice(b1End + 8);
-                    return (
-                      <>
-                        {batch1.map((product) => (
-                          <ProductCard key={product.id} product={product} />
-                        ))}
-                        {renderInlineColorCard()}
-                        {batch2.map((product) => (
-                          <ProductCard key={product.id} product={product} />
-                        ))}
-                        {renderInlineAgeCard()}
-                        {batch3.map((product) => (
-                          <ProductCard key={product.id} product={product} />
-                        ))}
-                        {renderInlineStyleCard()}
-                        {batchRest.map((product) => (
-                          <ProductCard key={product.id} product={product} />
-                        ))}
-                      </>
-                    );
+                    const inlineRenderers = {
+                      color: () => renderInlineColorCard(),
+                      age: () => renderInlineAgeCard(),
+                      gender: () => renderInlineGenderCard(),
+                      style: () => renderInlineStyleCard(),
+                      category: () => renderInlineCategoryCard(),
+                      sleeve: () => renderInlineSleeveCard(),
+                      neck: () => renderInlineNeckCard(),
+                    };
+                    const activeInlineNodes = resolveShopInlineFilters(settings?.shop_inline_filters_json)
+                      .filter((f) => f.enabled)
+                      .map((f) => ({ key: f.key, node: inlineRenderers[f.key]?.() || null }))
+                      .filter((x) => Boolean(x.node));
+
+                    const chunks = [];
+                    const slotSize = 4;
+                    let idx = 0;
+                    let slot = 0;
+                    const firstSlice = products.length >= 4 ? 4 : products.length >= 2 ? 2 : products.length;
+                    if (firstSlice > 0) {
+                      products.slice(0, firstSlice).forEach((product) => {
+                        chunks.push(<ProductCard key={product.id} product={product} />);
+                      });
+                      idx = firstSlice;
+                      if (activeInlineNodes[slot]) {
+                        chunks.push(<div key={`slot-${activeInlineNodes[slot].key}`} className="col-span-full">{activeInlineNodes[slot].node}</div>);
+                        slot += 1;
+                      }
+                    }
+
+                    while (idx < products.length) {
+                      products.slice(idx, idx + slotSize).forEach((product) => {
+                        chunks.push(<ProductCard key={product.id} product={product} />);
+                      });
+                      idx += slotSize;
+                      if (activeInlineNodes[slot]) {
+                        chunks.push(<div key={`slot-${activeInlineNodes[slot].key}`} className="col-span-full">{activeInlineNodes[slot].node}</div>);
+                        slot += 1;
+                      }
+                    }
+
+                    while (slot < activeInlineNodes.length) {
+                      chunks.push(<div key={`slot-${activeInlineNodes[slot].key}`} className="col-span-full">{activeInlineNodes[slot].node}</div>);
+                      slot += 1;
+                    }
+
+                    return chunks;
                   })()}
                 </div>
 
@@ -1412,15 +1634,13 @@ export default function ShopPage({ mode = 'all' }) {
                   })}
                 </div>
               </div>
+              {facets.fit_types.length > 0 && (
               <div>
                 <h3 className="font-bold text-xs uppercase tracking-wider text-[#09226C] mb-2">
                   Style / Fit
                 </h3>
                 <div className="flex flex-wrap gap-2">
-                  {(facets.fit_types.length
-                    ? facets.fit_types
-                    : ['Oversized / Relaxed', 'Relaxed Fit', 'Boxy Fit', 'Smart Relaxed']
-                  ).map((f) => (
+                  {facets.fit_types.map((f) => (
                     <button
                       key={f}
                       type="button"
@@ -1436,6 +1656,7 @@ export default function ShopPage({ mode = 'all' }) {
                   ))}
                 </div>
               </div>
+              )}
             </div>
             <button
               type="button"
