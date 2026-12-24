@@ -379,7 +379,11 @@ export default function ShopPage({ mode = 'all' }) {
 
   useEffect(() => {
     if (bannerSlides.length <= 1) return undefined;
+    const hasLinkedBanner = bannerSlides.some((s) =>
+      Boolean(resolveBannerDestinationLink(s?.link_url || s?.primary_btn_link || ''))
+    );
     if (bannerHovered) {
+      if (hasLinkedBanner) return undefined;
       let repeatTimer = null;
       const firstTimer = setTimeout(() => {
         setBannerIdx((prev) => (prev + 1) % bannerSlides.length);
@@ -394,9 +398,9 @@ export default function ShopPage({ mode = 'all' }) {
     }
     const t = setInterval(() => {
       setBannerIdx((prev) => (prev + 1) % bannerSlides.length);
-    }, 5000);
+    }, hasLinkedBanner ? 7500 : 5000);
     return () => clearInterval(t);
-  }, [bannerSlides.length, bannerHovered]);
+  }, [bannerSlides, bannerHovered]);
 
   const activeBannerSlide = bannerSlides[bannerIdx] || bannerSlides[0];
   const bannerImage = activeBannerSlide?.desktop_image || activeBannerSlide?.url || '';

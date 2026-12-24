@@ -213,7 +213,16 @@ export default function HomePage() {
 
   useEffect(() => {
     if (slides.length <= 1) return undefined;
+    const heroHasButton = slides.some(
+      (s) =>
+        Boolean(resolveBannerDestinationLink(s?.primary_btn_link)) &&
+        ((s?.mode === 'full_banner' && s?.show_overlay_btn && s?.primary_btn_text) ||
+          (s?.mode !== 'full_banner' && s?.primary_btn_text))
+    );
+    const heroHasLink = slides.some((s) => Boolean(resolveBannerDestinationLink(s?.primary_btn_link)));
+
     if (heroHovered) {
+      if (heroHasButton || heroHasLink) return undefined;
       let repeatTimer = null;
       const firstTimer = setTimeout(() => {
         setSlideIdx((prev) => (prev + 1) % slides.length);
@@ -226,15 +235,23 @@ export default function HomePage() {
         if (repeatTimer) clearInterval(repeatTimer);
       };
     }
+
+    const intervalMs = heroHasButton ? 9000 : heroHasLink ? 7500 : 6000;
     const timer = setInterval(() => {
       setSlideIdx((prev) => (prev + 1) % slides.length);
-    }, 6000);
+    }, intervalMs);
     return () => clearInterval(timer);
-  }, [slides.length, heroHovered]);
+  }, [slides, heroHovered]);
 
   useEffect(() => {
     if (midSlides.length <= 1) return undefined;
+    const midHasButton = midSlides.some(
+      (s) => Boolean(resolveBannerDestinationLink(s?.primary_btn_link)) && Boolean(s?.show_overlay_btn && s?.primary_btn_text)
+    );
+    const midHasLink = midSlides.some((s) => Boolean(resolveBannerDestinationLink(s?.primary_btn_link)));
+
     if (midHovered) {
+      if (midHasButton || midHasLink) return undefined;
       let repeatTimer = null;
       const firstTimer = setTimeout(() => {
         setMidSlideIdx((prev) => (prev + 1) % midSlides.length);
@@ -247,11 +264,13 @@ export default function HomePage() {
         if (repeatTimer) clearInterval(repeatTimer);
       };
     }
+
+    const intervalMs = midHasButton ? 9000 : midHasLink ? 7500 : 6000;
     const timer = setInterval(() => {
       setMidSlideIdx((prev) => (prev + 1) % midSlides.length);
-    }, 6000);
+    }, intervalMs);
     return () => clearInterval(timer);
-  }, [midSlides.length, midHovered]);
+  }, [midSlides, midHovered]);
 
   const activeMidSlide = midSlides[midSlideIdx] || midSlides[0];
 
@@ -302,118 +321,103 @@ export default function HomePage() {
           <div className="max-w-[1320px] mx-auto sm:px-6 lg:px-8 sm:py-4">
             <div className="relative overflow-hidden sm:rounded-2xl sm:border sm:border-[#09226C]/10 sm:shadow-xs flex items-center justify-center">
               <HeroMotionGraphics isFullBanner />
-              {resolveBannerDestinationLink(activeSlide.primary_btn_link) ? (
-                <SmartLink to={resolveBannerDestinationLink(activeSlide.primary_btn_link)} className="block w-full relative z-10">
-                  <img
-                    src={heroImage}
-                    alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
-                    style={{ objectPosition: heroFocal }}
-                    className={`hidden sm:block w-full ${
-                      activeSlide.fit_mode !== 'cover'
-                        ? 'h-auto sm:max-h-[520px] object-contain'
-                        : 'aspect-[12/5] object-cover'
-                    } mx-auto transition-transform duration-700 ease-out ${
-                      heroHovered ? 'scale-[1.02]' : 'scale-100'
-                    }`}
-                    onError={(e) => {
-                      e.currentTarget.src = '/assets/hero-mows-banner.jpg';
-                    }}
-                  />
-                  <img
-                    src={heroMobileImage || heroImage}
-                    alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Promotional Banner'}
-                    style={{ objectPosition: heroFocal }}
-                    className={`sm:hidden w-full mx-auto block ${getMobileBannerImageClass(
-                      activeSlide.fit_mode,
-                      heroMobileImage,
-                      heroImage
-                    )}`}
-                    onError={(e) => {
-                      e.currentTarget.src = '/assets/hero-mows-banner.jpg';
-                    }}
-                  />
-                </SmartLink>
-              ) : (
-                <>
-                  <img
-                    src={heroImage}
-                    alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
-                    style={{ objectPosition: heroFocal }}
-                    className={`hidden sm:block relative z-10 w-full ${
-                      activeSlide.fit_mode !== 'cover'
-                        ? 'h-auto sm:max-h-[520px] object-contain'
-                        : 'aspect-[12/5] object-cover'
-                    } mx-auto transition-transform duration-700 ease-out ${
-                      heroHovered ? 'scale-[1.02]' : 'scale-100'
-                    }`}
-                    onError={(e) => {
-                      e.currentTarget.src = '/assets/hero-mows-banner.jpg';
-                    }}
-                  />
-                  <img
-                    src={heroMobileImage || heroImage}
-                    alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
-                    style={{ objectPosition: heroFocal }}
-                    className={`sm:hidden relative z-10 w-full mx-auto block ${getMobileBannerImageClass(
-                      activeSlide.fit_mode,
-                      heroMobileImage,
-                      heroImage
-                    )}`}
-                    onError={(e) => {
-                      e.currentTarget.src = '/assets/hero-mows-banner.jpg';
-                    }}
-                  />
-                </>
-              )}
+              {(() => {
+                const heroDestLink = resolveBannerDestinationLink(activeSlide.primary_btn_link);
+                const hasHeroButton = Boolean(activeSlide.show_overlay_btn && activeSlide.primary_btn_text && heroDestLink);
+                const heroImageOnlyClickable = Boolean(heroDestLink && !hasHeroButton);
+                const imgNodes = (
+                  <>
+                    <img
+                      src={heroImage}
+                      alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
+                      style={{ objectPosition: heroFocal }}
+                      className={`hidden sm:block relative z-10 w-full ${
+                        activeSlide.fit_mode !== 'cover'
+                          ? 'h-auto sm:max-h-[520px] object-contain'
+                          : 'aspect-[12/5] object-cover'
+                      } mx-auto transition-transform duration-700 ease-out ${
+                        heroHovered ? 'scale-[1.02]' : 'scale-100'
+                      }`}
+                      onError={(e) => {
+                        e.currentTarget.src = '/assets/hero-mows-banner.jpg';
+                      }}
+                    />
+                    <img
+                      src={heroMobileImage || heroImage}
+                      alt={activeSlide.alt_text || activeSlide.headline_top || activeSlide.title || 'MOWS Showcase Banner'}
+                      style={{ objectPosition: heroFocal }}
+                      className={`sm:hidden relative z-10 w-full mx-auto block ${getMobileBannerImageClass(
+                        activeSlide.fit_mode,
+                        heroMobileImage,
+                        heroImage
+                      )}`}
+                      onError={(e) => {
+                        e.currentTarget.src = '/assets/hero-mows-banner.jpg';
+                      }}
+                    />
+                  </>
+                );
+                return (
+                  <>
+                    {heroImageOnlyClickable ? (
+                      <SmartLink to={heroDestLink} className="block w-full relative z-10">
+                        {imgNodes}
+                      </SmartLink>
+                    ) : (
+                      imgNodes
+                    )}
 
-              {activeSlide.show_overlay_btn && activeSlide.primary_btn_text && resolveBannerDestinationLink(activeSlide.primary_btn_link) && (
-                typeof activeSlide.btn_x === 'number' && typeof activeSlide.btn_y === 'number' ? (
-                  <div
-                    style={{
-                      left: `${Math.max(14, Math.min(86, activeSlide.btn_x))}%`,
-                      top: `${Math.max(16, Math.min(86, activeSlide.btn_y))}%`,
-                      transform: 'translate(-50%, -50%)',
-                    }}
-                    className="absolute z-20 pointer-events-none"
-                  >
-                    <SmartLink
-                      to={resolveBannerDestinationLink(activeSlide.primary_btn_link)}
-                      style={{
-                        backgroundColor: activeSlide.primary_btn_bg || '#09226C',
-                        color: activeSlide.primary_btn_text_color || '#FFFFFF',
-                      }}
-                      className="pointer-events-auto inline-flex items-center gap-2 px-5 sm:px-7 py-2 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce whitespace-nowrap"
-                    >
-                      <span>{activeSlide.primary_btn_text}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </SmartLink>
-                  </div>
-                ) : (
-                  <div
-                    className={`absolute z-20 pointer-events-none flex ${
-                      activeSlide.overlay_btn_position === 'center'
-                        ? 'inset-0 items-center justify-center'
-                        : activeSlide.overlay_btn_position === 'bottom-left'
-                        ? 'bottom-5 left-6 sm:bottom-10 sm:left-12'
-                        : activeSlide.overlay_btn_position === 'bottom-right'
-                        ? 'bottom-5 right-6 sm:bottom-10 sm:right-12'
-                        : 'bottom-6 sm:bottom-11 left-1/2 -translate-x-1/2'
-                    }`}
-                  >
-                    <SmartLink
-                      to={resolveBannerDestinationLink(activeSlide.primary_btn_link)}
-                      style={{
-                        backgroundColor: activeSlide.primary_btn_bg || '#09226C',
-                        color: activeSlide.primary_btn_text_color || '#FFFFFF',
-                      }}
-                      className="pointer-events-auto inline-flex items-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce whitespace-nowrap"
-                    >
-                      <span>{activeSlide.primary_btn_text}</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </SmartLink>
-                  </div>
-                )
-              )}
+                    {hasHeroButton && (
+                      typeof activeSlide.btn_x === 'number' && typeof activeSlide.btn_y === 'number' ? (
+                        <div
+                          style={{
+                            left: `${Math.max(14, Math.min(86, activeSlide.btn_x))}%`,
+                            top: `${Math.max(16, Math.min(86, activeSlide.btn_y))}%`,
+                            transform: 'translate(-50%, -50%)',
+                          }}
+                          className="absolute z-20 pointer-events-none"
+                        >
+                          <SmartLink
+                            to={heroDestLink}
+                            style={{
+                              backgroundColor: activeSlide.primary_btn_bg || '#09226C',
+                              color: activeSlide.primary_btn_text_color || '#FFFFFF',
+                            }}
+                            className="pointer-events-auto inline-flex items-center gap-2 px-5 sm:px-7 py-2 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce whitespace-nowrap"
+                          >
+                            <span>{activeSlide.primary_btn_text}</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </SmartLink>
+                        </div>
+                      ) : (
+                        <div
+                          className={`absolute z-20 pointer-events-none flex ${
+                            activeSlide.overlay_btn_position === 'center'
+                              ? 'inset-0 items-center justify-center'
+                              : activeSlide.overlay_btn_position === 'bottom-left'
+                              ? 'bottom-5 left-6 sm:bottom-10 sm:left-12'
+                              : activeSlide.overlay_btn_position === 'bottom-right'
+                              ? 'bottom-5 right-6 sm:bottom-10 sm:right-12'
+                              : 'bottom-6 sm:bottom-11 left-1/2 -translate-x-1/2'
+                          }`}
+                        >
+                          <SmartLink
+                            to={heroDestLink}
+                            style={{
+                              backgroundColor: activeSlide.primary_btn_bg || '#09226C',
+                              color: activeSlide.primary_btn_text_color || '#FFFFFF',
+                            }}
+                            className="pointer-events-auto inline-flex items-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce whitespace-nowrap"
+                          >
+                            <span>{activeSlide.primary_btn_text}</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </SmartLink>
+                        </div>
+                      )
+                    )}
+                  </>
+                );
+              })()}
             </div>
           </div>
         ) : (
@@ -859,118 +863,104 @@ export default function HomePage() {
                 >
                   <HeroMotionGraphics isFullBanner />
 
-                  {resolveBannerDestinationLink(activeMidSlide.primary_btn_link) ? (
-                    <SmartLink to={resolveBannerDestinationLink(activeMidSlide.primary_btn_link)} className="block w-full relative z-10">
-                      <img
-                        src={activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
-                        alt={activeMidSlide.alt_text || activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
-                        style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
-                        className={`hidden sm:block w-full ${
-                          activeMidSlide.fit_mode !== 'cover'
-                            ? 'h-auto sm:max-h-[500px] object-contain'
-                            : 'aspect-[12/5] object-cover'
-                        } mx-auto transition-transform duration-700 ease-out ${
-                          midHovered ? 'scale-[1.02]' : 'scale-100'
-                        }`}
-                        onError={(e) => {
-                          e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
-                        }}
-                      />
-                      <img
-                        src={activeMidSlide.mobile_image || activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
-                        alt={activeMidSlide.alt_text || activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
-                        style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
-                        className={`sm:hidden w-full mx-auto block ${getMobileBannerImageClass(
-                          activeMidSlide.fit_mode,
-                          activeMidSlide.mobile_image,
-                          activeMidSlide.desktop_image || activeMidSlide.image
-                        )}`}
-                        onError={(e) => {
-                          e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
-                        }}
-                      />
-                    </SmartLink>
-                  ) : (
-                    <>
-                      <img
-                        src={activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
-                        alt={activeMidSlide.alt_text || activeMidSlide.title || 'MOWS Promotional Showcase'}
-                        style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
-                        className={`hidden sm:block relative z-10 w-full ${
-                          activeMidSlide.fit_mode !== 'cover'
-                            ? 'h-auto sm:max-h-[500px] object-contain'
-                            : 'aspect-[12/5] object-cover'
-                        } mx-auto transition-transform duration-700 ease-out ${
-                          midHovered ? 'scale-[1.02]' : 'scale-100'
-                        }`}
-                        onError={(e) => {
-                          e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
-                        }}
-                      />
-                      <img
-                        src={activeMidSlide.mobile_image || activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
-                        alt={activeMidSlide.alt_text || activeMidSlide.title || 'MOWS Promotional Showcase'}
-                        style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
-                        className={`sm:hidden relative z-10 w-full mx-auto block ${getMobileBannerImageClass(
-                          activeMidSlide.fit_mode,
-                          activeMidSlide.mobile_image,
-                          activeMidSlide.desktop_image || activeMidSlide.image
-                        )}`}
-                        onError={(e) => {
-                          e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
-                        }}
-                      />
-                    </>
-                  )}
+                  {(() => {
+                    const midDestLink = resolveBannerDestinationLink(activeMidSlide.primary_btn_link);
+                    const hasMidButton = Boolean(activeMidSlide.show_overlay_btn && activeMidSlide.primary_btn_text && midDestLink);
+                    const midImageOnlyClickable = Boolean(midDestLink && !hasMidButton);
+                    const midImgNodes = (
+                      <>
+                        <img
+                          src={activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
+                          alt={activeMidSlide.alt_text || activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
+                          style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
+                          className={`hidden sm:block relative z-10 w-full ${
+                            activeMidSlide.fit_mode !== 'cover'
+                              ? 'h-auto sm:max-h-[500px] object-contain'
+                              : 'aspect-[12/5] object-cover'
+                          } mx-auto transition-transform duration-700 ease-out ${
+                            midHovered ? 'scale-[1.02]' : 'scale-100'
+                          }`}
+                          onError={(e) => {
+                            e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
+                          }}
+                        />
+                        <img
+                          src={activeMidSlide.mobile_image || activeMidSlide.desktop_image || activeMidSlide.image || '/assets/theme/mega-sale-banner.png'}
+                          alt={activeMidSlide.alt_text || activeMidSlide.title || 'Mega Sale — Up to 50% OFF'}
+                          style={{ objectPosition: activeMidSlide.focal_point || 'center' }}
+                          className={`sm:hidden relative z-10 w-full mx-auto block ${getMobileBannerImageClass(
+                            activeMidSlide.fit_mode,
+                            activeMidSlide.mobile_image,
+                            activeMidSlide.desktop_image || activeMidSlide.image
+                          )}`}
+                          onError={(e) => {
+                            e.currentTarget.src = '/assets/theme/mega-sale-banner.png';
+                          }}
+                        />
+                      </>
+                    );
 
-                  {activeMidSlide.show_overlay_btn && activeMidSlide.primary_btn_text && resolveBannerDestinationLink(activeMidSlide.primary_btn_link) && (
-                    typeof activeMidSlide.btn_x === 'number' && typeof activeMidSlide.btn_y === 'number' ? (
-                      <div
-                        style={{
-                          left: `${Math.max(14, Math.min(86, activeMidSlide.btn_x))}%`,
-                          top: `${Math.max(16, Math.min(86, activeMidSlide.btn_y))}%`,
-                          transform: 'translate(-50%, -50%)',
-                        }}
-                        className="absolute z-20 pointer-events-none"
-                      >
-                        <SmartLink
-                          to={resolveBannerDestinationLink(activeMidSlide.primary_btn_link)}
-                          style={{
-                            backgroundColor: activeMidSlide.primary_btn_bg || '#09226C',
-                            color: activeMidSlide.primary_btn_text_color || '#FFFFFF',
-                          }}
-                          className="pointer-events-auto inline-flex items-center gap-2 px-5 sm:px-7 py-2 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce whitespace-nowrap"
-                        >
-                          <span>{activeMidSlide.primary_btn_text}</span>
-                          <ArrowRight className="w-4 h-4" />
-                        </SmartLink>
-                      </div>
-                    ) : (
-                      <div
-                        className={`absolute z-20 pointer-events-none flex ${
-                          activeMidSlide.overlay_btn_position === 'center'
-                            ? 'inset-0 items-center justify-center'
-                            : activeMidSlide.overlay_btn_position === 'bottom-left'
-                            ? 'bottom-5 left-6 sm:bottom-10 sm:left-12'
-                            : activeMidSlide.overlay_btn_position === 'bottom-right'
-                            ? 'bottom-5 right-6 sm:bottom-10 sm:right-12'
-                            : 'bottom-6 sm:bottom-11 left-1/2 -translate-x-1/2'
-                        }`}
-                      >
-                        <SmartLink
-                          to={resolveBannerDestinationLink(activeMidSlide.primary_btn_link)}
-                          style={{
-                            backgroundColor: activeMidSlide.primary_btn_bg || '#09226C',
-                            color: activeMidSlide.primary_btn_text_color || '#FFFFFF',
-                          }}
-                          className="pointer-events-auto inline-flex items-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce whitespace-nowrap"
-                        >
-                          <span>{activeMidSlide.primary_btn_text}</span>
-                          <ArrowRight className="w-4 h-4" />
-                        </SmartLink>
-                      </div>
-                    )
-                  )}
+                    return (
+                      <>
+                        {midImageOnlyClickable ? (
+                          <SmartLink to={midDestLink} className="block w-full relative z-10">
+                            {midImgNodes}
+                          </SmartLink>
+                        ) : (
+                          midImgNodes
+                        )}
+
+                        {hasMidButton && (
+                          typeof activeMidSlide.btn_x === 'number' && typeof activeMidSlide.btn_y === 'number' ? (
+                            <div
+                              style={{
+                                left: `${Math.max(14, Math.min(86, activeMidSlide.btn_x))}%`,
+                                top: `${Math.max(16, Math.min(86, activeMidSlide.btn_y))}%`,
+                                transform: 'translate(-50%, -50%)',
+                              }}
+                              className="absolute z-20 pointer-events-none"
+                            >
+                              <SmartLink
+                                to={midDestLink}
+                                style={{
+                                  backgroundColor: activeMidSlide.primary_btn_bg || '#09226C',
+                                  color: activeMidSlide.primary_btn_text_color || '#FFFFFF',
+                                }}
+                                className="pointer-events-auto inline-flex items-center gap-2 px-5 sm:px-7 py-2 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce whitespace-nowrap"
+                              >
+                                <span>{activeMidSlide.primary_btn_text}</span>
+                                <ArrowRight className="w-4 h-4" />
+                              </SmartLink>
+                            </div>
+                          ) : (
+                            <div
+                              className={`absolute z-20 pointer-events-none flex ${
+                                activeMidSlide.overlay_btn_position === 'center'
+                                  ? 'inset-0 items-center justify-center'
+                                  : activeMidSlide.overlay_btn_position === 'bottom-left'
+                                  ? 'bottom-5 left-6 sm:bottom-10 sm:left-12'
+                                  : activeMidSlide.overlay_btn_position === 'bottom-right'
+                                  ? 'bottom-5 right-6 sm:bottom-10 sm:right-12'
+                                  : 'bottom-6 sm:bottom-11 left-1/2 -translate-x-1/2'
+                              }`}
+                            >
+                              <SmartLink
+                                to={midDestLink}
+                                style={{
+                                  backgroundColor: activeMidSlide.primary_btn_bg || '#09226C',
+                                  color: activeMidSlide.primary_btn_text_color || '#FFFFFF',
+                                }}
+                                className="pointer-events-auto inline-flex items-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 rounded-full font-bold text-xs sm:text-sm shadow-lg hover:brightness-110 mows-btn-bounce whitespace-nowrap"
+                              >
+                                <span>{activeMidSlide.primary_btn_text}</span>
+                                <ArrowRight className="w-4 h-4" />
+                              </SmartLink>
+                            </div>
+                          )
+                        )}
+                      </>
+                    );
+                  })()}
 
                   {midSlides.length > 1 && (
                     <>
